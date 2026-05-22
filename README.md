@@ -1,6 +1,6 @@
 # AlphaDP
 
-AlphaDP is a lightweight reinforcement learning platform for vessel dynamic positioning (DP). It provides a Gymnasium-compatible simulation environment, configurable vessel and disturbance models, built-in deep reinforcement learning algorithms, and extension interfaces for custom rewards, custom algorithms, and custom neural network architectures.
+AlphaDP is a reinforcement learning platform for vessel dynamic positioning (DP). It provides a Gymnasium-compatible simulation environment, configurable vessel and disturbance models, built-in deep reinforcement learning algorithms, and extension interfaces for custom rewards, custom algorithms, and custom neural network architectures.
 
 The platform is designed for rapid prototyping, reproducible training, and algorithm comparison in DP control tasks. It can be used to train an agent to move a vessel from an initial state to a target position and heading while considering positioning accuracy, heading control, velocity suppression, thruster usage, and energy-related penalties.
 
