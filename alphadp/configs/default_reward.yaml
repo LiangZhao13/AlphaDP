@@ -1,0 +1,31 @@
+reward:
+  weights:
+    position: 6.0
+    heading: 6.0
+    energy: 2.0
+    progress: 2.0
+    velocity: 0.2
+    rpm: 0.02
+    smoothness: 0.01
+
+  enabled_terms:
+    position: true
+    heading: true
+    energy: true
+    progress: true
+    velocity: true
+    rpm: true
+    smoothness: true
+    near_target_bonus: true
+    station_keeping_bonus: true
+
+  bonus:
+    near_target: 5.0
+    near_pos_thresh: 0.5
+    near_yaw_thresh_deg: 5.0
+    station_keeping: 10.0
+    station_pos_thresh: 0.2
+    station_yaw_thresh_deg: 2.0
+    station_speed_thresh: 0.05
+
+  energy_weight: [1, 1, 1, 1, 10, 10]

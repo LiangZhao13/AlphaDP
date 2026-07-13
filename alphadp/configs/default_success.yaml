@@ -1,0 +1,7 @@
+success:
+  pos_thresh: 1.0
+  yaw_thresh_deg: 8.0
+  speed_thresh: 0.10
+  hold_steps: 30
+  terminate_on_success: true
+  success_bonus: 1000.0

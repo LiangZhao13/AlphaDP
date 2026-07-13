@@ -1,0 +1,52 @@
+env:
+  dt: 0.1
+  episode_steps: 1200
+
+task:
+  random_target: true
+  random_initial_state: true
+  x_ref_range: [-5.0, 5.0]
+  y_ref_range: [-5.0, 5.0]
+  psi_ref_range_deg: [-90.0, 90.0]
+  x0_range: [-8.0, 8.0]
+  y0_range: [-8.0, 8.0]
+  psi0_range_deg: [-60.0, 60.0]
+  eval_eta0: [0.0, 0.0, 0.0]
+  eval_eta_ref: [0.0, 5.0, 50.0]
+  nu0: [0.0, 0.0, 0.0]
+
+current:
+  Vc_range: [0.0, 0.8]
+  betaVc_range_deg: [-180.0, 180.0]
+  eval_Vc: 0.5
+  eval_betaVc_deg: 20.0
+
+vessel:
+  L: 76.2
+  g: 9.81
+  mass: 6000000.0
+
+thruster:
+  T_n: 1.0
+  n_max: [250, 250, 250, 250, 160, 160]
+  K_thr_diag: [3.2, 3.2, 3.2, 3.2, 31.2, 31.2]
+
+measurement_noise:
+  x_std: 0.01
+  y_std: 0.01
+  psi_std: 0.0001
+
+disturbance:
+  enable_env_disturbance: False
+  wind_speed_mean_range: [0.0, 5.0]
+  wind_dir_range_deg: [-180.0, 180.0]
+  Hs_range: [0.10, 0.40]
+  Tp_range: [4.0, 8.0]
+  wave_dir_range_deg: [-180.0, 180.0]
+  eval_wind_speed_mean: 4.0
+  eval_wind_dir_deg: 45.0
+  eval_Hs: 0.30
+  eval_Tp: 6.0
+  eval_wave_dir_deg: 30.0
+  wind_scale: 0.10
+  wave_scale: 0.10
