@@ -67,96 +67,64 @@ python -m ipykernel install --user --name alphadp --display-name "Python (alphad
 
 ## Quick start
 
-The simplest way to run AlphaDP is to load the default configuration, slightly reduce the training steps for a quick test, and call `train_drl()`.
+The quickest way to use AlphaDP is to run the provided Jupyter notebook examples from the project root directory. These notebooks demonstrate the standard training and evaluation workflow, as well as the extension interfaces for custom rewards, algorithms, and neural network models. Users do not need to create additional `.py` files for the basic examples.
 
-### Example 1: minimal SAC training
-
-Create a file named `example_1_minimal_sac.py` in the project root:
-
-```python
-from alphadp.training.train import load_default_config, train_drl
-
-# 1. Load the default configuration files
-config = load_default_config()
-
-# 2. Use a small training setting for a quick test
-config["training"].update({
-    "algorithm": "SAC",
-    "save_dir": "./results/example_1_minimal_sac",
-    "model_name": "sac_dp_example_1",
-    "seed": 42,
-    "n_envs": 2,
-    "total_timesteps": 20_000,
-    "eval_freq": 5_000,
-    "n_eval_episodes": 3,
-    "checkpoint_freq": 10_000,
-    "learning_starts": 1_000,
-    "batch_size": 256,
-    "learning_rate": 3e-4,
-    "gamma": 0.995,
-    "tau": 0.005,
-    "ent_coef": 0.05,
-    "progress_bar": False,
-    "verbose": 0,
-})
-
-# 3. Start training
-model, save_dir = train_drl(config=config)
-
-print("Training completed.")
-print("Results saved to:", save_dir)
-```
-
-Run the example:
+Start Jupyter from the project root directory:
 
 ```bash
-python example_1_minimal_sac.py
+jupyter notebook
 ```
 
-After training, the results will be saved in:
+Select the `Python (alphadp)` kernel, and run the notebooks according to the purpose of the experiment.
+
+### Example notebooks
+
+| Notebook | Purpose | Main output |
+|---|---|---|
+| `1_example_train_SAC.ipynb` | Train a SAC controller using the default environment, reward, and success settings. | Trained SAC model, best model, checkpoints, and training logs. |
+| `2_example_eval_SAC.ipynb` | Load the trained SAC model and evaluate it on a fixed single-target DP case. | Evaluation metrics and trajectory/response plots. |
+| `3_example_custom_reward.ipynb` | Demonstrate how to define and train with a user-defined reward function. | SAC model trained with a custom reward. |
+| `4_example_custom_algorithm.ipynb` | Demonstrate how to register and train a custom algorithm class based on the SB3-style API. | Model trained through the custom algorithm interface. |
+| `5_example_custom_model.ipynb` | Demonstrate how to use a custom feature extractor or neural network model. | Model trained with a customized policy representation. |
+
+### Recommended order
+
+For a basic training and evaluation workflow, run:
 
 ```text
-./results/example_1_minimal_sac/
+1_example_train_SAC.ipynb
+2_example_eval_SAC.ipynb
+```
+
+The first notebook trains a SAC-based DP controller and saves the results to:
+
+```text
+./results_default_sac/
 ├── best_model/
 ├── checkpoints/
 ├── eval_log/
 └── training_log.csv
 ```
 
-The final model is saved as:
-
-```text
-./results/example_1_minimal_sac/sac_dp_example_1_final.zip
-```
-
 The best evaluation model is saved as:
 
 ```text
-./results/example_1_minimal_sac/best_model/best_model.zip
+./results_default_sac/best_model/best_model.zip
 ```
 
-## Basic evaluation example
+The second notebook loads this best model and evaluates it on a deterministic single-target DP task. The initial vessel state and target state are defined directly in the notebook, and the evaluation script records the vessel trajectory, tracking errors, velocities, thruster responses, energy cost, and related diagnostic quantities.
 
-After training, the saved model can be loaded and evaluated on a single target:
+### Extension examples
 
-```python
-from stable_baselines3 import SAC
-from alphadp.training.train import load_default_config
-from alphadp.evaluation.single_target_eval import evaluate_single_target
+To test AlphaDP's extension interfaces, run the following notebooks independently:
 
-config = load_default_config()
-model = SAC.load("./results/example_1_minimal_sac/best_model/best_model.zip")
-
-history, metrics = evaluate_single_target(
-    model=model,
-    config=config,
-    eta0=[0.0, 0.0, 0.0],
-    eta_ref=[0.0, 5.0, 50.0],
-    deterministic=True,
-)
-
-print(metrics)
+```text
+3_example_custom_reward.ipynb
+4_example_custom_algorithm.ipynb
+5_example_custom_model.ipynb
 ```
+
+These notebooks show how to modify the reward function, register a custom algorithm, and introduce a customized neural network representation while reusing the same AlphaDP training pipeline. For formal experiments, users can increase `total_timesteps`, adjust evaluation frequency, and modify the environment or reward settings directly inside the notebooks.
 
 ## Configuration
 
