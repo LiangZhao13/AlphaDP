@@ -87,6 +87,7 @@ class DPEnv(gym.Env):
         info = {
             "eta_true": self._vec.sim.eta[0].copy(),
             "eta_ref": self._vec.eta_ref[0].copy(),
+            "eta_sp": self._vec.eta_sp[0].copy(),
         }
         return obs, info
 
@@ -112,5 +113,7 @@ class DPEnv(gym.Env):
                 "yaw_err_deg": float(abs(np.rad2deg(ssa(eta_ref[2] - eta_t[2])))),
                 "eta_true": eta_t,
                 "eta_ekf": eta_est[0].copy(),
+                "eta_ref": eta_ref,
+                "eta_sp": self._vec.eta_sp[0].copy(),
             }
         return obs_out, float(reward[0]), term, trunc, info

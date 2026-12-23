@@ -29,7 +29,7 @@ class PolicyAdapter(BaseDPAlgorithm):
         self,
         policy: Any,
         name: str | None = None,
-        obs_dim: int = 20,
+        obs_dim: int = 23,
         act_dim: int = 4,
         device: str | torch.device | None = None,
     ):

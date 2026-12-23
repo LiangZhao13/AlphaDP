@@ -43,7 +43,7 @@ def test_level1_and_level2_custom_config():
     env_cfg = alphadp.EnvConfig(vessel=v_cfg, thrusters=t_cfg)
     env = alphadp.make_env(env_config=env_cfg, disturbance="moderate", ekf=True)
     obs, _ = env.reset(seed=0)
-    assert obs.shape == (9 + 2 * 4 + 3,)
+    assert obs.shape == (9 + 3 + 2 * 4 + 3,)
     obs2, rew, term, trunc, info = env.step(np.zeros(4, dtype=np.float32))
     assert obs2.shape == obs.shape and np.isfinite(rew)
 
@@ -63,7 +63,7 @@ def test_level3_base_vessel_auto_linearization_and_env():
     )
     env = alphadp.make_env(vessel=vessel, thrusters=thr, disturbance="moderate", ekf=True)
     obs, _ = env.reset(seed=1)
-    assert obs.shape == (20,)
+    assert obs.shape == (23,)
     for _ in range(5):
         obs, rew, term, trunc, _ = env.step(np.array([0.2, -0.1, 0.3, 0.3], dtype=np.float32))
         assert np.all(np.isfinite(obs)) and np.isfinite(rew)
@@ -72,14 +72,14 @@ def test_level3_base_vessel_auto_linearization_and_env():
 def test_mss_osv_model_physics_and_controllers(tmp_path: Path):
     default_cfg = alphadp.EnvConfig()
     assert default_cfg.act_dim == 4
-    assert default_cfg.obs_dim == 20
+    assert default_cfg.obs_dim == 23
     default_sim = alphadp.DPSimulator(default_cfg, num_envs=1)
     assert isinstance(default_sim.vessel, alphadp.MSSOSVVessel)
 
     mss_v = alphadp.MSSOSVVessel()
     mss_cfg = alphadp.mss_osv_env_config(disturbance="moderate", ekf=True)
     assert mss_cfg.act_dim == 4
-    assert mss_cfg.obs_dim == 20
+    assert mss_cfg.obs_dim == 23
 
     # Check scalar vs batched parity and symmetry / positive definiteness of M
     assert np.allclose(mss_v.M, mss_v.M.T, atol=1e-6)

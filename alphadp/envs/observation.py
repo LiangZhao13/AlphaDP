@@ -18,8 +18,10 @@ def build_observation(
     n_max: np.ndarray,
     bias_body_est: np.ndarray | None = None,
     include_bias: bool = True,
+    nu_ref: np.ndarray | None = None,
+    include_ref_vel: bool = True,
 ) -> np.ndarray:
-    """Construct body-frame DP observation vector (17-dim or 20-dim with EKF bias for 4 thrusters).
+    """Construct body-frame DP observation vector (23-dim default with ref vel & EKF bias).
 
     Works identically for single state `(3,)` and batched states `(N, 3)`.
     """
@@ -55,9 +57,22 @@ def build_observation(
             [coarse_x, coarse_y, coarse_psi, fine_x, fine_y, fine_psi, vel_u, vel_v, vel_r],
             axis=-1,
         ),
-        n_norm,
-        prev_act,
     ]
+    if include_ref_vel:
+        if nu_ref is None:
+            ref_vel_feat = np.zeros((*eta_est.shape[:-1], 3), dtype=np.float64)
+        else:
+            nr = np.asarray(nu_ref, dtype=np.float64)
+            ref_vel_feat = np.stack(
+                [
+                    np.clip(nr[..., 0] / 1.5, -4.0, 4.0),
+                    np.clip(nr[..., 1] / 1.0, -4.0, 4.0),
+                    np.clip(nr[..., 2] / 0.1, -4.0, 4.0),
+                ],
+                axis=-1,
+            )
+        parts.append(ref_vel_feat)
+    parts.extend([n_norm, prev_act])
     if include_bias:
         if bias_body_est is None:
             bias_feat = np.zeros((*eta_est.shape[:-1], 3), dtype=np.float64)

@@ -39,6 +39,7 @@ class SACAgent(BaseDPAlgorithm):
         max_grad_norm: float = 1.0,
         init_alpha: float = 0.1,
         target_entropy: float | None = None,
+        lr_end_frac: float = 0.15,
         backbone: Any = None,
         actor_backbone: Any = None,
         critic_backbone: Any = None,
@@ -49,6 +50,7 @@ class SACAgent(BaseDPAlgorithm):
         self.hidden_dim = int(hidden_dim)
         self.actor_lr = float(actor_lr)
         self.critic_lr = float(critic_lr)
+        self.lr_end_frac = float(lr_end_frac)
         self.alpha_lr = float(alpha_lr)
         self.gamma = float(gamma)
         self.tau = float(tau)
@@ -83,7 +85,12 @@ class SACAgent(BaseDPAlgorithm):
         return self.log_alpha.exp().clamp(1e-4, 5.0)
 
     def set_progress(self, frac: float) -> None:
-        return None
+        f = float(np.clip(frac, 0.0, 1.0))
+        lr_mult = 1.0 + f * (self.lr_end_frac - 1.0)
+        for pg in self.actor_opt.param_groups:
+            pg["lr"] = self.actor_lr * lr_mult
+        for pg in self.critic_opt.param_groups:
+            pg["lr"] = self.critic_lr * lr_mult
 
     @torch.no_grad()
     def select_action(self, obs: np.ndarray, deterministic: bool = True) -> np.ndarray:
@@ -162,6 +169,7 @@ class SACAgent(BaseDPAlgorithm):
             "max_grad_norm": self.max_grad_norm,
             "init_alpha": self.init_alpha,
             "target_entropy": self.target_entropy,
+            "lr_end_frac": self.lr_end_frac,
         }
         a_bb = backbone_spec_to_config(self._actor_bb_spec)
         c_bb = backbone_spec_to_config(self._critic_bb_spec)

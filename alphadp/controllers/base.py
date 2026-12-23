@@ -24,6 +24,8 @@ class BaseDPController(ABC):
         n_prop: np.ndarray,
         bias_body_est: np.ndarray | None = None,
         dt: float = 0.5,
+        nu_ref: np.ndarray | None = None,
+        nu_ref_dot: np.ndarray | None = None,
     ) -> np.ndarray:
         """Return normalized thruster action in `[-1, 1]` of shape `(m,)`."""
 

@@ -29,6 +29,7 @@ from alphadp.config import (
     DisturbanceConfig,
     EKFConfig,
     EnvConfig,
+    ReferenceModelConfig,
     RewardConfig,
     ThrusterConfig,
     VesselConfig,
@@ -65,6 +66,7 @@ from alphadp.evaluation import (
 )
 from alphadp.physics import (
     BaseVessel,
+    DPReferenceModel,
     DPSimulator,
     EnvironmentalDisturbanceModel,
     MSSOSVVessel,
@@ -137,6 +139,7 @@ __all__ = [
     "ThrusterConfig",
     "DisturbanceConfig",
     "EKFConfig",
+    "ReferenceModelConfig",
     "RewardConfig",
     "DEFAULT_FOUR_CORNER_WAYPOINTS",
     # Vessels, Environments & Physics
@@ -144,6 +147,7 @@ __all__ = [
     "MSSOSVVessel",
     "mss_osv_thruster_config",
     "mss_osv_env_config",
+    "DPReferenceModel",
     "ThrusterSystem",
     "EnvironmentalDisturbanceModel",
     "MarineDPEKF",

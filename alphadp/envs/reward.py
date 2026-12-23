@@ -17,13 +17,15 @@ def compute_dp_reward(
     prev_action: np.ndarray,
     config: RewardConfig | None = None,
     include_progress: bool = True,
+    nu_ref: np.ndarray | None = None,
 ):
     """Negative-cost + progress + joint-hold DP reward per control step (0.5 s)."""
     c = config if config is not None else RewardConfig()
 
-    u = nu[..., 0]
-    v = nu[..., 1]
-    r = nu[..., 2]
+    nu_err = nu if nu_ref is None else (nu - nu_ref)
+    u = nu_err[..., 0]
+    v = nu_err[..., 1]
+    r = nu_err[..., 2]
     v_lin = np.sqrt(u * u + v * v)
     v_yaw = np.abs(r)
 
@@ -95,6 +97,13 @@ class RewardContext:
     v_lin: np.ndarray | float
     v_yaw: np.ndarray | float
 
+    nu_ref: np.ndarray
+    u_err: np.ndarray | float
+    v_err: np.ndarray | float
+    r_err: np.ndarray | float
+    v_lin_err: np.ndarray | float
+    v_yaw_err: np.ndarray | float
+
     @classmethod
     def from_step(
         cls,
@@ -107,11 +116,15 @@ class RewardContext:
         n_prop: np.ndarray,
         n_max: np.ndarray,
         tau_thr: np.ndarray | None = None,
+        nu_ref: np.ndarray | None = None,
+        eta_ref_prev: np.ndarray | None = None,
     ) -> "RewardContext":
         eta_arr = np.asarray(eta, dtype=np.float64)
         eta_prev_arr = np.asarray(eta_prev, dtype=np.float64)
         ref_arr = np.asarray(eta_ref, dtype=np.float64)
+        ref_prev_arr = ref_arr if eta_ref_prev is None else np.asarray(eta_ref_prev, dtype=np.float64)
         nu_arr = np.asarray(nu, dtype=np.float64)
+        nu_ref_arr = np.zeros_like(nu_arr) if nu_ref is None else np.asarray(nu_ref, dtype=np.float64)
         act_arr = np.asarray(action, dtype=np.float64)
         prev_act_arr = np.asarray(prev_action, dtype=np.float64)
         n_arr = np.asarray(n_prop, dtype=np.float64)
@@ -131,15 +144,22 @@ class RewardContext:
         e_y_b = -spsi * e_n + cpsi * e_e
 
         pos_err = np.linalg.norm(ref_arr[..., :2] - eta_arr[..., :2], axis=-1)
-        pos_err_prev = np.linalg.norm(ref_arr[..., :2] - eta_prev_arr[..., :2], axis=-1)
+        pos_err_prev = np.linalg.norm(ref_prev_arr[..., :2] - eta_prev_arr[..., :2], axis=-1)
         yaw_err = np.abs(ssa(ref_arr[..., 2] - eta_arr[..., 2]))
-        yaw_err_prev = np.abs(ssa(ref_arr[..., 2] - eta_prev_arr[..., 2]))
+        yaw_err_prev = np.abs(ssa(ref_prev_arr[..., 2] - eta_prev_arr[..., 2]))
 
         u = nu_arr[..., 0]
         v = nu_arr[..., 1]
         r = nu_arr[..., 2]
         v_lin = np.sqrt(u * u + v * v)
         v_yaw = np.abs(r)
+
+        nu_err = nu_arr - nu_ref_arr
+        u_err = nu_err[..., 0]
+        v_err = nu_err[..., 1]
+        r_err = nu_err[..., 2]
+        v_lin_err = np.sqrt(u_err * u_err + v_err * v_err)
+        v_yaw_err = np.abs(r_err)
 
         return cls(
             eta=eta_arr,
@@ -165,6 +185,12 @@ class RewardContext:
             r=r,
             v_lin=v_lin,
             v_yaw=v_yaw,
+            nu_ref=nu_ref_arr,
+            u_err=u_err,
+            v_err=v_err,
+            r_err=r_err,
+            v_lin_err=v_lin_err,
+            v_yaw_err=v_yaw_err,
         )
 
 
@@ -218,15 +244,15 @@ def _term_station_hold(
     return np.exp(
         -((ctx.pos_err / pos_scale) ** 2)
         - ((ctx.yaw_err / np.deg2rad(yaw_scale_deg)) ** 2)
-    ) * np.exp(-ctx.v_lin / v_lin_scale - ctx.v_yaw / v_yaw_scale)
+    ) * np.exp(-ctx.v_lin_err / v_lin_scale - ctx.v_yaw_err / v_yaw_scale)
 
 
 def _term_vel_lin(ctx: RewardContext):
-    return -(ctx.u * ctx.u + ctx.v * ctx.v)
+    return -(ctx.u_err * ctx.u_err + ctx.v_err * ctx.v_err)
 
 
 def _term_vel_yaw(ctx: RewardContext):
-    return -(ctx.r * ctx.r)
+    return -(ctx.r_err * ctx.r_err)
 
 
 def _term_energy(ctx: RewardContext):

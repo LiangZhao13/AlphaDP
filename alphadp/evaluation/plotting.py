@@ -229,13 +229,16 @@ def plot_trajectory(
     east = df["y_true_m"].to_numpy()
     psi = df["psi_true_rad"].to_numpy()
 
+    tx_col = "x_sp_m" if "x_sp_m" in df.columns else "x_ref_m"
+    ty_col = "y_sp_m" if "y_sp_m" in df.columns else "y_ref_m"
+    tp_col = "psi_sp_deg" if "psi_sp_deg" in df.columns else "psi_ref_deg"
     target_df = (
-        df[["segment_id", "x_ref_m", "y_ref_m", "psi_ref_deg"]]
+        df[["segment_id", tx_col, ty_col, tp_col]]
         .drop_duplicates(subset=["segment_id"], keep="first")
         .sort_values("segment_id")
     )
-    target_north = target_df["x_ref_m"].to_numpy()
-    target_east = target_df["y_ref_m"].to_numpy()
+    target_north = target_df[tx_col].to_numpy()
+    target_east = target_df[ty_col].to_numpy()
 
     span = max(
         float(np.ptp(np.concatenate([east, target_east]))),
@@ -405,27 +408,32 @@ def plot_tracking_and_thrusters(
 
     # Panel 0: Position tracking
     axes[0].plot(t, df["x_true_m"], color="#1F77B4", linewidth=2.4, label=r"North $N$")
-    axes[0].plot(t, df["x_ref_m"], color="#1F77B4", linestyle="--", linewidth=1.9, label=r"North $N_{\mathrm{ref}}$")
+    axes[0].plot(t, df["x_ref_m"], color="#1F77B4", linestyle="--", linewidth=1.9, label=r"Smooth $N_d$")
     axes[0].plot(t, df["y_true_m"], color="#D62728", linewidth=2.4, label=r"East $E$")
-    axes[0].plot(t, df["y_ref_m"], color="#D62728", linestyle="--", linewidth=1.9, label=r"East $E_{\mathrm{ref}}$")
+    axes[0].plot(t, df["y_ref_m"], color="#D62728", linestyle="--", linewidth=1.9, label=r"Smooth $E_d$")
+    pos_arrays = [df["x_true_m"], df["x_ref_m"], df["y_true_m"], df["y_ref_m"]]
+    if "x_sp_m" in df.columns and "y_sp_m" in df.columns:
+        axes[0].plot(t, df["x_sp_m"], color="#1F77B4", linestyle=":", linewidth=1.2, alpha=0.55)
+        axes[0].plot(t, df["y_sp_m"], color="#D62728", linestyle=":", linewidth=1.2, alpha=0.55)
+        pos_arrays.extend([df["x_sp_m"], df["y_sp_m"]])
     axes[0].set_ylabel("Position (m)", color="black")
     axes[0].set_title(title, color="black", pad=12)
     axes[0].tick_params(axis="both", colors="black")
     axes[0].grid(True, linestyle="--", alpha=0.45)
-    _set_ylim_with_legend_headroom(
-        axes[0], [df["x_true_m"], df["x_ref_m"], df["y_true_m"], df["y_ref_m"]], top_frac=0.42, bot_frac=0.08
-    )
+    _set_ylim_with_legend_headroom(axes[0], pos_arrays, top_frac=0.42, bot_frac=0.08)
     axes[0].legend(loc="upper center", ncol=2, fontsize=16.5, frameon=True)
 
     # Panel 1: Heading & position error
     axes[1].plot(t, df["psi_true_deg"], color="#2CA02C", linewidth=2.4, label=r"$\psi_{\mathrm{true}}$ (left)")
-    axes[1].plot(t, df["psi_ref_deg"], color="#2CA02C", linestyle="--", linewidth=1.9, label=r"$\psi_{\mathrm{ref}}$ (left)")
+    axes[1].plot(t, df["psi_ref_deg"], color="#2CA02C", linestyle="--", linewidth=1.9, label=r"$\psi_d$ (left)")
+    psi_arrays = [df["psi_true_deg"], df["psi_ref_deg"]]
+    if "psi_sp_deg" in df.columns:
+        axes[1].plot(t, df["psi_sp_deg"], color="#2CA02C", linestyle=":", linewidth=1.2, alpha=0.55)
+        psi_arrays.append(df["psi_sp_deg"])
     axes[1].set_ylabel(r"Heading $\psi$ (deg)", color="black")
     axes[1].tick_params(axis="both", colors="black")
     axes[1].grid(True, linestyle="--", alpha=0.45)
-    _set_ylim_with_legend_headroom(
-        axes[1], [df["psi_true_deg"], df["psi_ref_deg"]], top_frac=0.34, bot_frac=0.08
-    )
+    _set_ylim_with_legend_headroom(axes[1], psi_arrays, top_frac=0.34, bot_frac=0.08)
 
     ax1_r = axes[1].twinx()
     ax1_r.plot(t, df["pos_err_true_m"], color="#9467BD", linewidth=2.1, alpha=0.90, label=r"$e_p$ (right)")
@@ -765,9 +773,11 @@ def plot_controller_comparison(
         yaw_arrays.append(ey)
 
     if first_df is not None:
-        tdf = first_df.groupby("segment_id", sort=True).last()[["x_ref_m", "y_ref_m"]]
-        te = tdf["y_ref_m"].to_numpy()
-        tn = tdf["x_ref_m"].to_numpy()
+        tx_col = "x_sp_m" if "x_sp_m" in first_df.columns else "x_ref_m"
+        ty_col = "y_sp_m" if "y_sp_m" in first_df.columns else "y_ref_m"
+        tdf = first_df.groupby("segment_id", sort=True).last()[[tx_col, ty_col]]
+        te = tdf[ty_col].to_numpy()
+        tn = tdf[tx_col].to_numpy()
         ax_traj.plot(te, tn, "k--", linewidth=1.6, alpha=0.7, label="Target", zorder=1)
         ax_traj.scatter(te, tn, s=260, marker="*", color="#FFBF00", edgecolor="black", linewidth=0.9, zorder=2)
         all_e.append(te)

@@ -30,7 +30,7 @@ def test_gym_make_and_check_env():
 def test_make_env_and_make_vec_env():
     env = alphadp.make_env(disturbance="moderate", ekf=True, seed=7)
     obs, _ = env.reset(seed=7)
-    assert obs.shape == (20,)
+    assert obs.shape == (23,)
     env.close()
 
     vec = alphadp.make_vec_env(
@@ -41,10 +41,10 @@ def test_make_env_and_make_vec_env():
         seed=7,
     )
     assert vec.num_envs == 4
-    assert vec.single_observation_space.shape == (20,)
-    assert vec.observation_space.shape == (4, 20)
+    assert vec.single_observation_space.shape == (23,)
+    assert vec.observation_space.shape == (4, 23)
     v_obs, _ = vec.reset(seed=7)
-    assert v_obs.shape == (4, 20)
+    assert v_obs.shape == (4, 23)
 
     for _ in range(4):
         v_obs, v_rew, v_term, v_trunc, v_info = vec.step(np.zeros((4, 4), dtype=np.float32))
@@ -52,7 +52,7 @@ def test_make_env_and_make_vec_env():
     v_obs, v_rew, v_term, v_trunc, v_info = vec.step(np.zeros((4, 4), dtype=np.float32))
     assert np.all(v_trunc)
     assert "final_obs" in v_info and "final_observation" in v_info
-    assert v_info["final_obs"].shape == (4, 20)
+    assert v_info["final_obs"].shape == (4, 23)
     assert len(v_info["episode_returns"]) == 4
     vec.close()
 
@@ -98,7 +98,7 @@ def test_evaluate_accepts_callable_module_and_sb3_style():
     assert len(ev1.signals) == 30
 
     # 2. Raw PyTorch nn.Module
-    net = nn.Sequential(nn.Linear(20, 16), nn.Tanh(), nn.Linear(16, 4), nn.Tanh())
+    net = nn.Sequential(nn.Linear(23, 16), nn.Tanh(), nn.Linear(16, 4), nn.Tanh())
     ev2 = alphadp.evaluate(net, mode="point_to_point", segment_time=3.0, save_plots=False, verbose=False)
     assert len(ev2.signals) == 30
     assert ev2.algo == "Sequential"
@@ -113,5 +113,5 @@ def test_evaluate_accepts_callable_module_and_sb3_style():
     assert ev3.algo == "FakeSB3"
 
     # 4. wrap_policy returns BaseDPAlgorithm unchanged
-    agent = alphadp.create_agent("PPO", obs_dim=20, act_dim=4, device="cpu")
+    agent = alphadp.create_agent("PPO", obs_dim=23, act_dim=4, device="cpu")
     assert alphadp.wrap_policy(agent) is agent

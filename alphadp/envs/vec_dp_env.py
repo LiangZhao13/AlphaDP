@@ -10,6 +10,7 @@ from alphadp.config import EnvConfig
 from alphadp.envs.observation import build_observation
 from alphadp.envs.reward import RewardBuilder, RewardContext, compute_dp_reward
 from alphadp.physics.math_utils import ssa
+from alphadp.physics.reference_model import DPReferenceModel
 from alphadp.physics.simulator import DPSimulator
 from alphadp.physics.vessel import BaseVessel
 
@@ -40,6 +41,10 @@ class VecDPEnv:
         self.rng = np.random.default_rng(seed)
 
         self.sim = DPSimulator(self.config, num_envs=self.num_envs, seed=seed, vessel=vessel)
+        self.ref_model = DPReferenceModel(
+            self.sim.vessel, self.sim.thrusters, config=self.config.reference_model, num_envs=self.num_envs
+        )
+        self.eta_sp = np.zeros((self.num_envs, 3), dtype=np.float64)
         self.eta_ref = np.zeros((self.num_envs, 3), dtype=np.float64)
         self.prev_action = np.zeros((self.num_envs, self.act_dim), dtype=np.float64)
         self.steps = np.zeros(self.num_envs, dtype=np.int32)
@@ -92,9 +97,9 @@ class VecDPEnv:
 
         cpsi = np.cos(psi_0)
         spsi = np.sin(psi_0)
-        self.eta_ref[idx, 0] = eta_init[:, 0] + cpsi * dx_b - spsi * dy_b
-        self.eta_ref[idx, 1] = eta_init[:, 1] + spsi * dx_b + cpsi * dy_b
-        self.eta_ref[idx, 2] = ssa(psi_0 + dpsi)
+        self.eta_sp[idx, 0] = eta_init[:, 0] + cpsi * dx_b - spsi * dy_b
+        self.eta_sp[idx, 1] = eta_init[:, 1] + spsi * dx_b + cpsi * dy_b
+        self.eta_sp[idx, 2] = ssa(psi_0 + dpsi)
 
         # 25% chance of non-zero initial velocity & thruster RPM
         has_init_motion = self.rng.random(n) < 0.25
@@ -108,6 +113,8 @@ class VecDPEnv:
             n_init[has_init_motion] = self.rng.uniform(-0.3, 0.3, size=(k, self.act_dim)) * self.sim.thrusters.n_max
 
         self.sim.reset(idx, eta_init=eta_init, nu_init=nu_init, n_init=n_init, add_noise=True)
+        self.ref_model.reset(idx, eta_init=eta_init)
+        self.eta_ref[idx] = self.ref_model.eta_d[idx]
         self.prev_action[idx] = 0.0
         self.steps[idx] = 0
         self.ep_returns[idx] = 0.0
@@ -119,10 +126,12 @@ class VecDPEnv:
             nu_est=nu_est,
             n_prop=self.sim.n_prop,
             prev_action=self.prev_action,
-            eta_ref=self.eta_ref,
+            eta_ref=self.ref_model.eta_d,
             n_max=self.sim.thrusters.n_max,
             bias_body_est=bias_est,
             include_bias=self.config.include_bias_in_obs,
+            nu_ref=self.ref_model.nu_d,
+            include_ref_vel=self.config.include_ref_vel_in_obs,
         )
 
     def reset(self, seed: int | None = None) -> np.ndarray:
@@ -137,9 +146,10 @@ class VecDPEnv:
         if action_arr.ndim == 1:
             action_arr = action_arr[None, :]
 
+        eta_d_prev = self.ref_model.eta_d.copy()
         if self.reward_fn is None:
-            d_prev = np.linalg.norm(self.eta_ref[:, :2] - self.sim.eta[:, :2], axis=-1)
-            theta_prev = np.abs(ssa(self.eta_ref[:, 2] - self.sim.eta[:, 2]))
+            d_prev = np.linalg.norm(eta_d_prev[:, :2] - self.sim.eta[:, :2], axis=-1)
+            theta_prev = np.abs(ssa(eta_d_prev[:, 2] - self.sim.eta[:, 2]))
             eta_prev = None
         else:
             eta_prev = self.sim.eta.copy()
@@ -147,6 +157,7 @@ class VecDPEnv:
         ekf_enabled = self.config.ekf.enabled
         for sub in range(self.action_repeat):
             is_last = sub == self.action_repeat - 1
+            self.ref_model.step(self.eta_sp, self.sim.dt)
             action_clipped, _ = self.sim.step(
                 action_arr,
                 add_noise=(is_last or ekf_enabled),
@@ -155,6 +166,8 @@ class VecDPEnv:
             )
 
         self.steps += 1
+        self.eta_ref = self.ref_model.eta_d.copy()
+        nu_d_curr = self.ref_model.nu_d
         d_curr = np.linalg.norm(self.eta_ref[:, :2] - self.sim.eta[:, :2], axis=-1)
         theta_curr = np.abs(ssa(self.eta_ref[:, 2] - self.sim.eta[:, 2]))
 
@@ -169,6 +182,7 @@ class VecDPEnv:
                 prev_action=self.prev_action,
                 config=self.config.reward,
                 include_progress=True,
+                nu_ref=nu_d_curr,
             )
             term_penalty = self.config.reward.termination_penalty
         else:
@@ -182,6 +196,8 @@ class VecDPEnv:
                 n_prop=self.sim.n_prop,
                 n_max=self.sim.thrusters.n_max,
                 tau_thr=self.sim.last_tau_thr,
+                nu_ref=nu_d_curr,
+                eta_ref_prev=eta_d_prev,
             )
             rewards = np.asarray(self.reward_fn(ctx), dtype=np.float64)
             term_penalty = (

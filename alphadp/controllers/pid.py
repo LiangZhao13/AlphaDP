@@ -92,10 +92,18 @@ class PIDDPController(BaseDPController):
         n_prop: np.ndarray,
         bias_body_est: np.ndarray | None = None,
         dt: float = 0.5,
+        nu_ref: np.ndarray | None = None,
+        nu_ref_dot: np.ndarray | None = None,
     ) -> np.ndarray:
         eta_e = np.asarray(eta_est, dtype=np.float64).reshape(3)
         nu_e = np.asarray(nu_est, dtype=np.float64).reshape(3)
         eta_r = np.asarray(eta_ref, dtype=np.float64).reshape(3)
+        nu_r = np.zeros(3, dtype=np.float64) if nu_ref is None else np.asarray(nu_ref, dtype=np.float64).reshape(3)
+        nu_rd = (
+            np.zeros(3, dtype=np.float64)
+            if nu_ref_dot is None
+            else np.asarray(nu_ref_dot, dtype=np.float64).reshape(3)
+        )
 
         e_ned = np.array(
             [
@@ -121,7 +129,9 @@ class PIDDPController(BaseDPController):
             dtype=np.float64,
         )
 
-        tau_d = f_body - self.kd * nu_e
+        nu_err = nu_e - nu_r
+        tau_ff = self.M @ nu_rd + self.D @ nu_r
+        tau_d = f_body - self.kd * nu_err + tau_ff
         if self.use_ekf_bias_ff and bias_body_est is not None:
             tau_d = tau_d - np.asarray(bias_body_est, dtype=np.float64).reshape(3)
 

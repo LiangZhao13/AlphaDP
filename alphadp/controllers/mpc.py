@@ -158,10 +158,18 @@ class MPCDPController(BaseDPController):
         n_prop: np.ndarray,
         bias_body_est: np.ndarray | None = None,
         dt: float = 0.5,
+        nu_ref: np.ndarray | None = None,
+        nu_ref_dot: np.ndarray | None = None,
     ) -> np.ndarray:
         eta_e = np.asarray(eta_est, dtype=np.float64).reshape(3)
         nu_e = np.asarray(nu_est, dtype=np.float64).reshape(3)
         eta_r = np.asarray(eta_ref, dtype=np.float64).reshape(3)
+        nu_r = np.zeros(3, dtype=np.float64) if nu_ref is None else np.asarray(nu_ref, dtype=np.float64).reshape(3)
+        nu_rd = (
+            np.zeros(3, dtype=np.float64)
+            if nu_ref_dot is None
+            else np.asarray(nu_ref_dot, dtype=np.float64).reshape(3)
+        )
 
         e_n = eta_r[0] - eta_e[0]
         e_e = eta_r[1] - eta_e[1]
@@ -170,7 +178,8 @@ class MPCDPController(BaseDPController):
         c = np.cos(eta_e[2])
         s = np.sin(eta_e[2])
         e_b = np.array([c * e_n + s * e_e, -s * e_n + c * e_e, e_psi], dtype=np.float64)
-        x0 = np.concatenate([e_b, nu_e])
+        e_nu = nu_e - nu_r
+        x0 = np.concatenate([e_b, e_nu])
 
         # Offset-free disturbance estimate: low-pass filtered EKF body bias + bounded integrator
         if self.ki_offset > 0.0:
@@ -203,6 +212,10 @@ class MPCDPController(BaseDPController):
             b_ff = self._b_filt.copy()
             b_ff[2] = np.clip(b_ff[2], -0.05 * self.tau_scale[2], 0.05 * self.tau_scale[2])
             b_eff = b_eff + b_ff
+
+        # Equivalent disturbance shift from smooth reference trajectory dynamics
+        tau_ff = self.M @ nu_rd + self.D @ nu_r
+        b_eff = b_eff - tau_ff
 
         c_prev = np.zeros(3 * self.control_horizon, dtype=np.float64)
         c_prev[:3] = self._v_prev

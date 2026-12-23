@@ -24,7 +24,7 @@ def test_list_and_load_all_pretrained():
     for algo in names:
         agent, meta = alphadp.load_pretrained(algo, device="cpu", return_metadata=True)
         assert agent.algo_name == algo
-        act = agent.select_action(np.zeros(20, dtype=np.float32), deterministic=True)
+        act = agent.select_action(np.zeros(23, dtype=np.float32), deterministic=True)
         assert act.shape == (4,)
         assert np.all(np.isfinite(act))
         assert np.all(np.abs(act) <= 1.0 + 1e-6)

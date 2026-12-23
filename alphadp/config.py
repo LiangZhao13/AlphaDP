@@ -264,6 +264,38 @@ class RewardConfig:
 
 
 @dataclass
+class ReferenceModelConfig:
+    """Physics-based 3rd-order critically damped DP reference model configuration.
+
+    Derives natural frequencies, speed limits, and acceleration limits directly
+    from vessel inertia `M`, damping `D`, and thruster wrench capacity `tau_max`
+    unless explicitly overridden.
+    """
+
+    enabled: bool = True
+    accel_budget_xy: float = 0.60
+    accel_budget_psi: float = 0.55
+    vel_budget: float = 0.35
+    max_dp_speed_mps: float = 0.80
+    max_dp_yaw_rate_degps: float = 4.0
+    wn_xy: float | None = None
+    wn_psi: float | None = None
+    v_max_xy: float | None = None
+    v_max_psi: float | None = None
+    a_max_xy: float | None = None
+    a_max_psi: float | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "ReferenceModelConfig":
+        valid_names = {f.name for f in fields(cls)}
+        d = {k: v for k, v in data.items() if k in valid_names}
+        return cls(**d)
+
+
+@dataclass
 class EnvConfig:
     """Full AlphaDP environment configuration."""
 
@@ -271,11 +303,13 @@ class EnvConfig:
     thrusters: ThrusterConfig = field(default_factory=ThrusterConfig)
     disturbance: DisturbanceConfig = field(default_factory=DisturbanceConfig.training_random)
     ekf: EKFConfig = field(default_factory=EKFConfig)
+    reference_model: ReferenceModelConfig = field(default_factory=ReferenceModelConfig)
     reward: RewardConfig = field(default_factory=RewardConfig)
 
     dt: float = 0.1
     action_repeat: int = 5
     max_control_steps: int = 100
+    include_ref_vel_in_obs: bool = True
     include_bias_in_obs: bool = True
 
     # Safety termination bounds during training
@@ -289,8 +323,8 @@ class EnvConfig:
 
     @property
     def obs_dim(self) -> int:
-        # 9 pose/vel + n_thr actual + n_thr prev_action (+ 3 EKF bias)
-        base = 9 + 2 * self.thrusters.num_thrusters
+        # 9 pose/vel (+ 3 smooth ref body vel) + n_thr actual + n_thr prev_action (+ 3 EKF bias)
+        base = 9 + (3 if self.include_ref_vel_in_obs else 0) + 2 * self.thrusters.num_thrusters
         return base + (3 if self.include_bias_in_obs else 0)
 
     @property
@@ -303,10 +337,12 @@ class EnvConfig:
             "thrusters": self.thrusters.to_dict(),
             "disturbance": self.disturbance.to_dict(),
             "ekf": self.ekf.to_dict(),
+            "reference_model": self.reference_model.to_dict(),
             "reward": self.reward.to_dict(),
             "dt": self.dt,
             "action_repeat": self.action_repeat,
             "max_control_steps": self.max_control_steps,
+            "include_ref_vel_in_obs": self.include_ref_vel_in_obs,
             "include_bias_in_obs": self.include_bias_in_obs,
             "max_dist_m": self.max_dist_m,
             "max_lin_vel_mps": self.max_lin_vel_mps,
@@ -320,10 +356,12 @@ class EnvConfig:
             thrusters=ThrusterConfig.from_dict(data.get("thrusters", {})),
             disturbance=DisturbanceConfig.from_dict(data.get("disturbance", {})),
             ekf=EKFConfig.from_dict(data.get("ekf", {})),
+            reference_model=ReferenceModelConfig.from_dict(data.get("reference_model", {})),
             reward=RewardConfig.from_dict(data.get("reward", {})),
             dt=float(data.get("dt", 0.1)),
             action_repeat=int(data.get("action_repeat", 5)),
             max_control_steps=int(data.get("max_control_steps", 100)),
+            include_ref_vel_in_obs=bool(data.get("include_ref_vel_in_obs", True)),
             include_bias_in_obs=bool(data.get("include_bias_in_obs", True)),
             max_dist_m=float(data.get("max_dist_m", 25.0)),
             max_lin_vel_mps=float(data.get("max_lin_vel_mps", 4.0)),

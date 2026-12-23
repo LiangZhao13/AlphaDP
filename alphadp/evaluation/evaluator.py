@@ -23,6 +23,7 @@ from alphadp.envs.observation import build_observation
 from alphadp.envs.reward import RewardBuilder, RewardContext, compute_dp_reward
 from alphadp.evaluation.plotting import animate_trajectory, plot_eval_report
 from alphadp.physics.math_utils import ssa
+from alphadp.physics.reference_model import DPReferenceModel
 from alphadp.physics.simulator import DPSimulator
 from alphadp.physics.vessel import BaseVessel
 
@@ -82,30 +83,9 @@ def evaluate(
 ) -> EvalResult:
     """Evaluate a trained AlphaDP agent, classical controller, or custom policy.
 
-    Logs every vessel, EKF, disturbance, and thruster signal at full `dt=0.1 s` resolution,
-    computes summary metrics, saves CSV/JSON/TXT artifacts, and generates diagnostic plots.
-
-    Args:
-        model: Checkpoint path (`.pt`), `BaseDPAlgorithm`, `BaseDPController` (`PID`/`MPC`),
-            PyTorch `nn.Module`, SB3-style `.predict()` object, or callable `fn(obs)`.
-        mode: `"four_corner"` or `"point_to_point"`.
-        target: Target `[north_m, east_m, heading_deg]` for `mode="point_to_point"`.
-        start: Initial pose `[north_m, east_m, heading_deg]`. Defaults to `[0, 0, 0]`.
-        waypoints: Optional custom sequence of `[north_m, east_m, heading_deg]`.
-        segment_time: Duration per segment [s]. Defaults to 50 s (four-corner) or 80 s (p2p).
-        env_config: Optional `EnvConfig` override; auto-loaded from checkpoint if omitted.
-        disturbance: Optional `DisturbanceConfig` or preset (`"calm"`, `"moderate"`, `"rough"`).
-        ekf_config: Optional `EKFConfig` override.
-        reward_fn: Optional `RewardBuilder` or callable `fn(ctx)` for computing eval reward.
-            If omitted and the checkpoint stores a serializable `reward_spec`, it is restored.
-        vessel: Optional custom `BaseVessel` dynamics instance (Level 3 API).
-        save_dir: Directory to save CSV, JSON, TXT, and plot files. If None, skips disk writes.
-        seed: Random seed for disturbances & sensor noise.
-        save_plots: Save PNG/SVG diagnostic figures when `save_dir` is provided.
-        show_plots: Display matplotlib figures inline (useful in Jupyter).
-        animate: Generate a trajectory GIF animation (`trajectory_<slug>.gif`).
-        verbose: Print formatted summary table.
-        device: Torch device when loading a checkpoint from disk.
+    Logs every vessel, reference-model, EKF, disturbance, and thruster signal at full
+    `dt=0.1 s` resolution, computes summary metrics, saves CSV/JSON/TXT artifacts, and
+    generates diagnostic plots.
     """
     active_reward_fn = reward_fn
     is_classical = isinstance(model, BaseDPController)
@@ -182,12 +162,15 @@ def evaluate(
 
     sim = DPSimulator(cfg, num_envs=1, seed=seed, vessel=vessel)
     sim.reset(eta_init=init_eta[None, :], add_noise=True)
+    ref_model = DPReferenceModel(sim.vessel, sim.thrusters, config=cfg.reference_model, num_envs=1)
+    ref_model.reset(eta_init=init_eta[None, :])
     if is_classical:
         agent.reset()
 
     prev_action = np.zeros(cfg.act_dim, dtype=np.float64)
     action_np = np.zeros(cfg.act_dim, dtype=np.float64)
     ctrl_eta_start = init_eta.copy()
+    ctrl_eta_d_start = init_eta.copy()
     ctrl_prev_action = prev_action.copy()
 
     agent.set_eval_mode()
@@ -197,18 +180,23 @@ def evaluate(
 
     for step in range(total_steps):
         segment = step // segment_steps
-        eta_ref = targets[segment]
+        eta_sp = targets[segment]
 
         if step % action_repeat == 0:
             eta_est, nu_est, bias_est = sim.get_feedback()
+            eta_d = ref_model.eta_d[0].copy()
+            nu_d = ref_model.nu_d[0]
+            nu_d_dot = ref_model.nu_d_dot[0]
             if is_classical:
                 action_raw = agent.compute_action(
                     eta_est=eta_est[0],
                     nu_est=nu_est[0],
-                    eta_ref=eta_ref,
+                    eta_ref=eta_d,
                     n_prop=sim.n_prop[0],
                     bias_body_est=bias_est[0],
                     dt=cfg.control_dt,
+                    nu_ref=nu_d,
+                    nu_ref_dot=nu_d_dot,
                 )
             else:
                 obs = build_observation(
@@ -216,15 +204,22 @@ def evaluate(
                     nu_est=nu_est[0],
                     n_prop=sim.n_prop[0],
                     prev_action=prev_action,
-                    eta_ref=eta_ref,
+                    eta_ref=eta_d,
                     n_max=n_max,
                     bias_body_est=bias_est[0],
                     include_bias=cfg.include_bias_in_obs,
+                    nu_ref=nu_d,
+                    include_ref_vel=cfg.include_ref_vel_in_obs,
                 )
                 action_raw = agent.select_action(obs, deterministic=True)
             action_np = np.clip(action_raw, -1.0, 1.0).astype(np.float64)
             ctrl_eta_start = sim.eta[0].copy()
+            ctrl_eta_d_start = eta_d.copy()
             ctrl_prev_action = prev_action.copy()
+
+        ref_model.step(eta_sp[None, :], dt)
+        eta_d_curr = ref_model.eta_d[0].copy()
+        nu_d_curr = ref_model.nu_d[0]
 
         _, diag = sim.step(action_np[None, :], add_noise=True, update_ekf=cfg.ekf.enabled, return_diagnostics=True)
         assert diag is not None
@@ -252,10 +247,10 @@ def evaluate(
 
         if (step + 1) % action_repeat == 0:
             if active_reward_fn is None:
-                d_prev = float(np.linalg.norm(eta_ref[:2] - ctrl_eta_start[:2]))
-                theta_prev = float(abs(ssa(eta_ref[2] - ctrl_eta_start[2])))
-                d_curr = float(np.linalg.norm(eta_ref[:2] - eta_t[:2]))
-                theta_curr = float(abs(ssa(eta_ref[2] - eta_t[2])))
+                d_prev = float(np.linalg.norm(ctrl_eta_d_start[:2] - ctrl_eta_start[:2]))
+                theta_prev = float(abs(ssa(ctrl_eta_d_start[2] - ctrl_eta_start[2])))
+                d_curr = float(np.linalg.norm(eta_d_curr[:2] - eta_t[:2]))
+                theta_curr = float(abs(ssa(eta_d_curr[2] - eta_t[2])))
                 eval_reward += float(
                     compute_dp_reward(
                         d_prev=d_prev,
@@ -267,19 +262,22 @@ def evaluate(
                         prev_action=ctrl_prev_action,
                         config=cfg.reward,
                         include_progress=True,
+                        nu_ref=nu_d_curr,
                     )
                 )
             else:
                 ctx = RewardContext.from_step(
                     eta=eta_t,
                     eta_prev=ctrl_eta_start,
-                    eta_ref=eta_ref,
+                    eta_ref=eta_d_curr,
                     nu=nu_t,
                     action=action_np,
                     prev_action=ctrl_prev_action,
                     n_prop=n_act,
                     n_max=n_max,
                     tau_thr=tau_thr,
+                    nu_ref=nu_d_curr,
+                    eta_ref_prev=ctrl_eta_d_start,
                 )
                 eval_reward += float(np.asarray(active_reward_fn(ctx), dtype=np.float64))
             prev_action = action_np.copy()
@@ -288,11 +286,19 @@ def evaluate(
             "step": step,
             "time_s": (step + 1) * dt,
             "segment_id": segment + 1,
-            # References
-            "x_ref_m": eta_ref[0],
-            "y_ref_m": eta_ref[1],
-            "psi_ref_rad": eta_ref[2],
-            "psi_ref_deg": float(np.rad2deg(eta_ref[2])),
+            # Operator setpoints (step waypoints)
+            "x_sp_m": eta_sp[0],
+            "y_sp_m": eta_sp[1],
+            "psi_sp_rad": eta_sp[2],
+            "psi_sp_deg": float(np.rad2deg(eta_sp[2])),
+            # Smooth physics-based reference trajectory
+            "x_ref_m": eta_d_curr[0],
+            "y_ref_m": eta_d_curr[1],
+            "psi_ref_rad": eta_d_curr[2],
+            "psi_ref_deg": float(np.rad2deg(eta_d_curr[2])),
+            "u_ref_mps": float(nu_d_curr[0]),
+            "v_ref_mps": float(nu_d_curr[1]),
+            "r_ref_radps": float(nu_d_curr[2]),
             # True low-frequency pose & velocity
             "x_true_m": eta_t[0],
             "y_true_m": eta_t[1],
@@ -332,11 +338,14 @@ def evaluate(
             "y_m": eta_e[1],
             "psi_rad": eta_e[2],
             "psi_deg": float(np.rad2deg(eta_e[2])),
-            # Tracking errors
-            "pos_err_true_m": float(np.linalg.norm(eta_ref[:2] - eta_t[:2])),
-            "yaw_err_true_deg": float(abs(np.rad2deg(ssa(eta_ref[2] - eta_t[2])))),
-            "pos_err_m": float(np.linalg.norm(eta_ref[:2] - eta_e[:2])),
-            "yaw_err_deg": float(abs(np.rad2deg(ssa(eta_ref[2] - eta_e[2])))),
+            # Tracking errors (vs smooth reference eta_d)
+            "pos_err_true_m": float(np.linalg.norm(eta_d_curr[:2] - eta_t[:2])),
+            "yaw_err_true_deg": float(abs(np.rad2deg(ssa(eta_d_curr[2] - eta_t[2])))),
+            "pos_err_m": float(np.linalg.norm(eta_d_curr[:2] - eta_e[:2])),
+            "yaw_err_deg": float(abs(np.rad2deg(ssa(eta_d_curr[2] - eta_e[2])))),
+            # Setpoint errors (vs operator waypoint eta_sp)
+            "sp_pos_err_true_m": float(np.linalg.norm(eta_sp[:2] - eta_t[:2])),
+            "sp_yaw_err_true_deg": float(abs(np.rad2deg(ssa(eta_sp[2] - eta_t[2])))),
             # Forces & moments (body frame)
             "tau_thruster_x_N": tau_thr[0],
             "tau_thruster_y_N": tau_thr[1],
@@ -369,21 +378,21 @@ def evaluate(
 
     df = pd.DataFrame(rows)
 
-    # Segment summary
+    # Segment summary (end error vs operator setpoint, mean error vs smooth reference)
     seg_rows = []
     for seg_id, grp in df.groupby("segment_id", sort=True):
         last = grp.iloc[-1]
         seg_rows.append(
             {
                 "segment_id": int(seg_id),
-                "target_x_m": float(last["x_ref_m"]),
-                "target_y_m": float(last["y_ref_m"]),
-                "target_psi_deg": float(last["psi_ref_deg"]),
+                "target_x_m": float(last["x_sp_m"]),
+                "target_y_m": float(last["y_sp_m"]),
+                "target_psi_deg": float(last["psi_sp_deg"]),
                 "end_x_true_m": float(last["x_true_m"]),
                 "end_y_true_m": float(last["y_true_m"]),
                 "end_psi_true_deg": float(last["psi_true_deg"]),
-                "end_pos_err_m": float(last["pos_err_true_m"]),
-                "end_yaw_err_deg": float(last["yaw_err_true_deg"]),
+                "end_pos_err_m": float(last["sp_pos_err_true_m"]),
+                "end_yaw_err_deg": float(last["sp_yaw_err_true_deg"]),
                 "mean_pos_err_m": float(grp["pos_err_true_m"].mean()),
                 "mean_yaw_err_deg": float(grp["yaw_err_true_deg"].mean()),
             }
@@ -410,8 +419,8 @@ def evaluate(
         "mean_yaw_err_deg": float(df["yaw_err_true_deg"].mean()),
         "max_end_pos_err_m": float(seg_df["end_pos_err_m"].max()),
         "max_end_yaw_err_deg": float(seg_df["end_yaw_err_deg"].max()),
-        "final_pos_err_m": float(df["pos_err_true_m"].iloc[-1]),
-        "final_yaw_err_deg": float(df["yaw_err_true_deg"].iloc[-1]),
+        "final_pos_err_m": float(df["sp_pos_err_true_m"].iloc[-1]),
+        "final_yaw_err_deg": float(df["sp_yaw_err_true_deg"].iloc[-1]),
         "raw_pos_rmse_m": float(np.sqrt(np.mean(raw_pos_err**2))),
         "ekf_pos_rmse_m": float(np.sqrt(np.mean(ekf_pos_err**2))),
         "raw_yaw_rmse_deg": float(np.sqrt(np.mean(raw_yaw_err**2))),
@@ -424,15 +433,15 @@ def evaluate(
     if mode_key == "four_corner" and 5 in set(df["segment_id"]):
         seg5 = df[df["segment_id"] == 5]
         seg5_drift = np.hypot(
-            seg5["x_true_m"] - seg5["x_ref_m"].iloc[0],
-            seg5["y_true_m"] - seg5["y_ref_m"].iloc[0],
+            seg5["x_true_m"] - seg5["x_sp_m"].iloc[0],
+            seg5["y_true_m"] - seg5["y_sp_m"].iloc[0],
         )
         metrics["seg5_max_pos_drift_m"] = float(seg5_drift.max())
     if mode_key == "point_to_point":
         metrics["settling_time_s"] = _compute_settling_time(
             df["time_s"].to_numpy(),
-            df["pos_err_true_m"].to_numpy(),
-            df["yaw_err_true_deg"].to_numpy(),
+            df["sp_pos_err_true_m"].to_numpy(),
+            df["sp_yaw_err_true_deg"].to_numpy(),
         )
 
     # Formatted text report
@@ -442,6 +451,9 @@ def evaluate(
         f"Disturbance Enabled: {cfg.disturbance.enabled} (Wind={cfg.disturbance.wind_speed:.1f} m/s, "
         f"Wave Hs={cfg.disturbance.wave_hs:.1f} m, Current={cfg.disturbance.current_speed:.2f} m/s)",
         f"EKF Enabled: {cfg.ekf.enabled} (Wave Filtering={cfg.ekf.wave_filtering})",
+        f"Reference Model Enabled: {cfg.reference_model.enabled} "
+        f"(wn=({ref_model.wn_xy:.3f}, {ref_model.wn_psi:.3f}) rad/s, "
+        f"v_max=({ref_model.v_max_xy:.2f} m/s, {np.rad2deg(ref_model.v_max_psi):.1f} deg/s))",
         "",
         "Key Metrics:",
         f"  Eval Reward           : {metrics['eval_reward']:.2f}",

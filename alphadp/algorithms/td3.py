@@ -27,7 +27,7 @@ class TD3Agent(BaseDPAlgorithm):
         obs_dim: int,
         act_dim: int,
         hidden_dim: int = 256,
-        actor_lr: float = 2e-4,
+        actor_lr: float = 3e-4,
         critic_lr: float = 1e-3,
         gamma: float = 0.99,
         tau: float = 0.005,
@@ -39,6 +39,7 @@ class TD3Agent(BaseDPAlgorithm):
         learning_starts: int = 2_000,
         exploration_noise_init: float = 0.25,
         exploration_noise_end: float = 0.05,
+        lr_end_frac: float = 0.15,
         rew_scale: float = 1.0,
         max_grad_norm: float = 1.0,
         backbone: Any = None,
@@ -51,6 +52,7 @@ class TD3Agent(BaseDPAlgorithm):
         self.hidden_dim = int(hidden_dim)
         self.actor_lr = float(actor_lr)
         self.critic_lr = float(critic_lr)
+        self.lr_end_frac = float(lr_end_frac)
         self.gamma = float(gamma)
         self.tau = float(tau)
         self.policy_noise = float(policy_noise)
@@ -87,6 +89,11 @@ class TD3Agent(BaseDPAlgorithm):
         self.exploration_noise = self.exploration_noise_init + f * (
             self.exploration_noise_end - self.exploration_noise_init
         )
+        lr_mult = 1.0 + f * (self.lr_end_frac - 1.0)
+        for pg in self.actor_opt.param_groups:
+            pg["lr"] = self.actor_lr * lr_mult
+        for pg in self.critic_opt.param_groups:
+            pg["lr"] = self.critic_lr * lr_mult
 
     @torch.no_grad()
     def select_action(self, obs: np.ndarray, deterministic: bool = True) -> np.ndarray:
@@ -155,6 +162,7 @@ class TD3Agent(BaseDPAlgorithm):
             "learning_starts": self.learning_starts,
             "exploration_noise_init": self.exploration_noise_init,
             "exploration_noise_end": self.exploration_noise_end,
+            "lr_end_frac": self.lr_end_frac,
             "rew_scale": self.rew_scale,
             "max_grad_norm": self.max_grad_norm,
         }
