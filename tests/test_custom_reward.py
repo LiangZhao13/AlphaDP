@@ -16,9 +16,9 @@ def _sample_scalar_args():
     eta_prev = np.array([1.5, -0.8, np.deg2rad(15.0)])
     eta_ref = np.array([0.0, 0.0, 0.0])
     nu = np.array([0.25, -0.1, 0.02])
-    action = np.array([0.2, -0.1, 0.15, -0.05, 0.3, 0.25])
-    prev_action = np.array([0.1, 0.0, 0.05, -0.05, 0.2, 0.15])
-    n_max = np.array([250.0, 250.0, 250.0, 250.0, 160.0, 160.0])
+    action = np.array([0.2, -0.1, 0.3, 0.25])
+    prev_action = np.array([0.1, 0.0, 0.2, 0.15])
+    n_max = np.array([140.0, 140.0, 150.0, 200.0])
     n_prop = action * n_max
     tau_thr = np.array([12000.0, -5000.0, 200000.0])
     return eta, eta_prev, eta_ref, nu, action, prev_action, n_prop, n_max, tau_thr

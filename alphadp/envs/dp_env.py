@@ -7,7 +7,7 @@ import numpy as np
 from gymnasium import spaces
 
 from alphadp.config import DisturbanceConfig, EKFConfig, EnvConfig, ThrusterConfig, VesselConfig
-from alphadp.envs.vec_dp_env import VecSupplyVesselDPEnv
+from alphadp.envs.vec_dp_env import VecDPEnv
 from alphadp.physics.math_utils import ssa
 from alphadp.physics.vessel import BaseVessel
 
@@ -39,7 +39,7 @@ def _resolve_ekf(ekf: EKFConfig | bool | None) -> EKFConfig | None:
     return EKFConfig.from_dict(ekf.to_dict())
 
 
-class SupplyVesselDPEnv(gym.Env):
+class DPEnv(gym.Env):
     """Gymnasium-compatible single-vessel end-to-end DP environment."""
 
     metadata = {"render_modes": []}
@@ -70,7 +70,7 @@ class SupplyVesselDPEnv(gym.Env):
         self.config = cfg
         self.reward_fn = reward_fn
         self.vessel = vessel
-        self._vec = VecSupplyVesselDPEnv(
+        self._vec = VecDPEnv(
             config=self.config, num_envs=1, seed=seed, reward_fn=reward_fn, vessel=vessel
         )
 

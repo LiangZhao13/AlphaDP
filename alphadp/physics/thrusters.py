@@ -1,4 +1,4 @@
-"""6-thruster allocation geometry, quadratic thrust mapping, and lag dynamics."""
+"""Thruster allocation geometry, quadratic thrust mapping, and lag dynamics."""
 
 from __future__ import annotations
 

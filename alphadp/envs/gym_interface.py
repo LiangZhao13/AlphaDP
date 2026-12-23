@@ -11,16 +11,16 @@ from gymnasium.vector import VectorEnv
 from gymnasium.vector.utils import batch_space
 
 from alphadp.config import DisturbanceConfig, EKFConfig, EnvConfig, ThrusterConfig, VesselConfig
-from alphadp.envs.dp_env import SupplyVesselDPEnv, _resolve_disturbance, _resolve_ekf
+from alphadp.envs.dp_env import DPEnv, _resolve_disturbance, _resolve_ekf
 from alphadp.envs.reward import RewardBuilder, RewardContext
-from alphadp.envs.vec_dp_env import VecSupplyVesselDPEnv
+from alphadp.envs.vec_dp_env import VecDPEnv
 from alphadp.physics.vessel import BaseVessel
 
 GYM_ENV_ID = "AlphaDP-v0"
 
 
-class GymVecSupplyVesselDPEnv(VectorEnv):
-    """Fast Gymnasium VectorEnv wrapper backed by batched NumPy `VecSupplyVesselDPEnv`.
+class GymVecDPEnv(VectorEnv):
+    """Fast Gymnasium VectorEnv wrapper backed by batched NumPy `VecDPEnv`.
 
     Follows standard Gymnasium vectorized API (`obs, info = envs.reset()`,
     `obs, rewards, terminated, truncated, info = envs.step(actions)`). On auto-reset,
@@ -39,7 +39,7 @@ class GymVecSupplyVesselDPEnv(VectorEnv):
         self.config = EnvConfig.from_dict(config.to_dict()) if config is not None else EnvConfig()
         self.reward_fn = reward_fn
         self.vessel = vessel
-        self._vec = VecSupplyVesselDPEnv(
+        self._vec = VecDPEnv(
             config=self.config, num_envs=num_envs, seed=seed, reward_fn=reward_fn, vessel=vessel
         )
 
@@ -107,7 +107,7 @@ def make_env(
     seed: int = 42,
     vessel: BaseVessel | None = None,
     thrusters: ThrusterConfig | None = None,
-) -> SupplyVesselDPEnv:
+) -> DPEnv:
     """Create a standard Gymnasium single-vessel AlphaDP environment."""
     cfg = _build_env_config(
         env_config=env_config,
@@ -116,7 +116,7 @@ def make_env(
         vessel=vessel,
         thrusters=thrusters,
     )
-    return SupplyVesselDPEnv(config=cfg, seed=seed, reward_fn=reward_fn, vessel=vessel)
+    return DPEnv(config=cfg, seed=seed, reward_fn=reward_fn, vessel=vessel)
 
 
 def make_vec_env(
@@ -128,7 +128,7 @@ def make_vec_env(
     seed: int = 42,
     vessel: BaseVessel | None = None,
     thrusters: ThrusterConfig | None = None,
-) -> GymVecSupplyVesselDPEnv:
+) -> GymVecDPEnv:
     """Create a fast vectorized Gymnasium AlphaDP environment."""
     cfg = _build_env_config(
         env_config=env_config,
@@ -137,7 +137,7 @@ def make_vec_env(
         vessel=vessel,
         thrusters=thrusters,
     )
-    return GymVecSupplyVesselDPEnv(
+    return GymVecDPEnv(
         num_envs=num_envs, config=cfg, reward_fn=reward_fn, seed=seed, vessel=vessel
     )
 
@@ -147,5 +147,5 @@ def register_gym_envs() -> None:
     if GYM_ENV_ID not in gym.envs.registry:
         gym.register(
             id=GYM_ENV_ID,
-            entry_point="alphadp.envs.dp_env:SupplyVesselDPEnv",
+            entry_point="alphadp.envs.dp_env:DPEnv",
         )

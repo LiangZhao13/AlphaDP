@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "alphadp"
 version = "0.1.0"
-description = "End-to-end Deep Reinforcement Learning Dynamic Positioning (DP) library for marine supply vessels with EKF wave filtering and wind/wave/current disturbances."
+description = "End-to-end Deep Reinforcement Learning Dynamic Positioning (DP) library for the nonlinear 82.8 m Fossen MSS OSV with EKF wave filtering and wind/wave/current disturbances."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

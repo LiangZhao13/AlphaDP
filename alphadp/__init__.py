@@ -41,11 +41,11 @@ from alphadp.controllers import (
 )
 from alphadp.envs import (
     GYM_ENV_ID,
-    GymVecSupplyVesselDPEnv,
+    DPEnv,
+    GymVecDPEnv,
     RewardBuilder,
     RewardContext,
-    SupplyVesselDPEnv,
-    VecSupplyVesselDPEnv,
+    VecDPEnv,
     list_reward_terms,
     make_env,
     make_vec_env,
@@ -69,7 +69,6 @@ from alphadp.physics import (
     EnvironmentalDisturbanceModel,
     MSSOSVVessel,
     MarineDPEKF,
-    SupplyVesselModel,
     ThrusterSystem,
     mss_osv_env_config,
     mss_osv_thruster_config,
@@ -126,7 +125,7 @@ __all__ = [
     # Gymnasium factories
     "make_env",
     "make_vec_env",
-    "GymVecSupplyVesselDPEnv",
+    "GymVecDPEnv",
     "register_gym_envs",
     # Custom reward interface
     "RewardBuilder",
@@ -142,7 +141,6 @@ __all__ = [
     "DEFAULT_FOUR_CORNER_WAYPOINTS",
     # Vessels, Environments & Physics
     "BaseVessel",
-    "SupplyVesselModel",
     "MSSOSVVessel",
     "mss_osv_thruster_config",
     "mss_osv_env_config",
@@ -150,8 +148,8 @@ __all__ = [
     "EnvironmentalDisturbanceModel",
     "MarineDPEKF",
     "DPSimulator",
-    "SupplyVesselDPEnv",
-    "VecSupplyVesselDPEnv",
+    "DPEnv",
+    "VecDPEnv",
     # Plotting & Animation
     "plot_training_curves",
     "plot_trajectory",

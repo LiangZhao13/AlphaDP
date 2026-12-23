@@ -2,64 +2,65 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
+import math
 from typing import Any, Tuple
 
 
 @dataclass
 class VesselConfig:
-    """3-DOF Offshore Supply Vessel physical parameters (L = 76.2 m).
+    """3-DOF nonlinear Fossen MSS Toolbox OSV physical parameters (Lpp = 82.8 m).
 
-    M_bis and D_bis match the baseline `supply_dynamics` formulation verbatim.
-    Projected wind areas (a_fw, a_lw, s_l) and beam/draft are estimated for a
-    typical 76.2 m, 6000 t PSV/supply vessel with forward superstructure.
+    Defaults match the 82.8 m Offshore Supply Vessel (`osv.m` / `supply.mat`)
+    from Thor I. Fossen's MSS Toolbox with Capytaine zero-frequency added mass,
+    ITTC-1957 quadratic surge drag, and 20-strip Hoerner cross-flow drag.
     """
 
-    length: float = 76.2
-    beam: float = 17.5
+    length: float = 82.8
+    beam: float = 19.2
     draft: float = 6.0
-    mass: float = 6000e3
+    mass: float = 6_362_208.5
+    rho: float = 1025.0
     g: float = 9.81
+    c_b: float = 0.6488815541592662
+    x_g: float = -5.3859196
 
     # Estimated projected wind areas for OSV superstructure
-    a_fw: float = 220.0  # Frontal projected wind area [m^2]
-    a_lw: float = 680.0  # Lateral projected wind area [m^2]
-    s_l: float = 8.0     # Longitudinal centroid of lateral area forward of midship [m]
+    a_fw: float = 260.0  # Frontal projected wind area [m^2]
+    a_lw: float = 780.0  # Lateral projected wind area [m^2]
+    s_l: float = 9.0     # Longitudinal centroid of lateral area forward of midship [m]
 
-    # Non-dimensional Bis-system matrices (exact baseline parity)
-    m_bis: Tuple[Tuple[float, float, float], ...] = (
-        (1.1274, 0.0, 0.0),
-        (0.0, 1.8902, -0.0744),
-        (0.0, -0.0744, 0.1278),
-    )
-    d_bis: Tuple[Tuple[float, float, float], ...] = (
-        (0.0358, 0.0, 0.0),
-        (0.0, 0.1183, -0.0124),
-        (0.0, -0.0041, 0.0308),
-    )
+    # Nonlinear hydrodynamic damping parameters (MSS `osv.m`)
+    t_126: Tuple[float, float, float] = (60.0, 30.0, 18.0)
+    cd_2d: float = 0.80
+    n_strips: int = 20
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "VesselConfig":
-        d = dict(data)
-        if "m_bis" in d:
-            d["m_bis"] = tuple(tuple(float(v) for v in row) for row in d["m_bis"])
-        if "d_bis" in d:
-            d["d_bis"] = tuple(tuple(float(v) for v in row) for row in d["d_bis"])
+        valid_names = {f.name for f in fields(cls)}
+        d = {k: v for k, v in data.items() if k in valid_names}
+        if "t_126" in d:
+            d["t_126"] = tuple(float(v) for v in d["t_126"])
         return cls(**d)
 
 
 @dataclass
 class ThrusterConfig:
-    """6-thruster configuration (4 tunnel thrusters + 2 main propellers)."""
+    """4-thruster MSS OSV configuration (2 bow tunnel + 2 stern azimuth at ±60°)."""
 
-    types: Tuple[str | float, ...] = ("T", "T", "T", "T", "M", "M")
-    l_x: Tuple[float, ...] = (30.0, 22.0, -22.0, -30.0, -38.1, -38.1)
-    l_y: Tuple[float, ...] = (0.0, 0.0, 0.0, 0.0, 8.0, -8.0)
-    k_thr: Tuple[float, ...] = (3.2, 3.2, 3.2, 3.2, 31.2, 31.2)
-    n_max: Tuple[float, ...] = (250.0, 250.0, 250.0, 250.0, 160.0, 160.0)
+    types: Tuple[str | float, ...] = ("T", "T", -math.pi / 3.0, math.pi / 3.0)
+    l_x: Tuple[float, ...] = (37.0, 35.0, -41.4, -41.4)
+    l_y: Tuple[float, ...] = (0.0, 0.0, 7.0, -7.0)
+    k_thr: Tuple[float, ...] = (
+        400e3 / (140.0 ** 2),
+        400e3 / (140.0 ** 2),
+        420e3 / (150.0 ** 2),
+        655e3 / (200.0 ** 2),
+    )
+    n_max: Tuple[float, ...] = (140.0, 140.0, 150.0, 200.0)
     t_n: float = 1.0  # First-order RPM lag time constant [s]
 
     @property

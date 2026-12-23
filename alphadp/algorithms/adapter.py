@@ -29,8 +29,8 @@ class PolicyAdapter(BaseDPAlgorithm):
         self,
         policy: Any,
         name: str | None = None,
-        obs_dim: int = 24,
-        act_dim: int = 6,
+        obs_dim: int = 20,
+        act_dim: int = 4,
         device: str | torch.device | None = None,
     ):
         super().__init__(obs_dim=obs_dim, act_dim=act_dim, device=device)

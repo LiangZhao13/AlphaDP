@@ -34,35 +34,53 @@ class MSSOSVVessel(BaseVessel):
 
     def __init__(
         self,
-        t_126: tuple[float, float, float] = (60.0, 30.0, 18.0),
-        cd_2d: float = 0.80,
-        n_strips: int = 20,
+        config: VesselConfig | None = None,
+        t_126: tuple[float, float, float] | None = None,
+        cd_2d: float | None = None,
+        n_strips: int | None = None,
     ):
-        self.lpp = 82.8
-        self.beam = 19.2
-        self.draft = 6.0
-        self.mass = 6_362_208.5
-        self.rho = 1025.0
-        self.c_b = 0.6488815541592662
-        self.x_g = -5.3859196
-        self.cd_2d = float(cd_2d)
-        self.n_strips = int(n_strips)
+        cfg = VesselConfig.from_dict(config.to_dict()) if config is not None else VesselConfig()
+        if t_126 is not None:
+            cfg.t_126 = (float(t_126[0]), float(t_126[1]), float(t_126[2]))
+        if cd_2d is not None:
+            cfg.cd_2d = float(cd_2d)
+        if n_strips is not None:
+            cfg.n_strips = int(n_strips)
+
+        self.config = cfg
+        self.lpp = float(cfg.length)
+        self.beam = float(cfg.beam)
+        self.draft = float(cfg.draft)
+        self.mass = float(cfg.mass)
+        self.rho = float(cfg.rho)
+        self.c_b = float(cfg.c_b)
+        self.x_g = float(cfg.x_g)
+        self.cd_2d = float(cfg.cd_2d)
+        self.n_strips = int(cfg.n_strips)
+
+        # Baseline MSS `supply.mat` scaling ratios (1.0 for default 82.8 m OSV)
+        m0 = 6_362_208.5
+        l0 = 82.8
+        m_ratio = self.mass / m0
+        l_ratio = self.lpp / l0
+        ml_ratio = m_ratio * l_ratio
+        ml2_ratio = m_ratio * (l_ratio * l_ratio)
 
         # Rigid-body inertia at CG (3-DOF: surge, sway, yaw) from supply.mat MRB[0,1,5]
         mrb_cg = np.array(
             [
-                [6.3622085e6, 0.0, 0.0],
-                [0.0, 6.3622085e6, 0.0],
-                [0.0, 0.0, 2.72614272e9],
+                [6.3622085e6 * m_ratio, 0.0, 0.0],
+                [0.0, 6.3622085e6 * m_ratio, 0.0],
+                [0.0, 0.0, 2.72614272e9 * ml2_ratio],
             ],
             dtype=np.float64,
         )
         # Zero-frequency added mass at CG from supply.mat A(w=0)[0,1,5], port-starboard symmetric
         ma_cg = np.array(
             [
-                [4.39143922e5, 0.0, 0.0],
-                [0.0, 4.42190867e6, 8.04994655e6],
-                [0.0, 8.04994655e6, 1.36113066e9],
+                [4.39143922e5 * m_ratio, 0.0, 0.0],
+                [0.0, 4.42190867e6 * m_ratio, 8.04994655e6 * ml_ratio],
+                [0.0, 8.04994655e6 * ml_ratio, 1.36113066e9 * ml2_ratio],
             ],
             dtype=np.float64,
         )
@@ -82,7 +100,7 @@ class MSSOSVVessel(BaseVessel):
         self._M_inv = np.linalg.inv(self._M)
 
         # Low-frequency DP linear viscous damping at CO (positive-definite, symmetric coupling)
-        t1, t2, t6 = (float(t_126[0]), float(t_126[1]), float(t_126[2]))
+        t1, t2, t6 = (float(cfg.t_126[0]), float(cfg.t_126[1]), float(cfg.t_126[2]))
         d_diag = np.array(
             [
                 self._M[0, 0] / max(t1, 1.0),
@@ -104,18 +122,6 @@ class MSSOSVVessel(BaseVessel):
         self._strip_x = -0.5 * self.lpp + (np.arange(self.n_strips, dtype=np.float64) + 0.5) * dx
         self._cf_coeff = 0.5 * self.rho * self.draft * self.cd_2d * dx
         self._wetted_area = 1.025 * self.lpp * (self.c_b * self.beam + 1.7 * self.draft)
-
-        # VesselConfig carrying hull dimensions & estimated windage areas for EnvironmentalDisturbanceModel
-        self.config = VesselConfig(
-            length=self.lpp,
-            beam=self.beam,
-            draft=self.draft,
-            mass=self.mass,
-            g=9.81,
-            a_fw=260.0,
-            a_lw=780.0,
-            s_l=9.0,
-        )
 
         # Cache symmetric matrix entries for fast Coriolis evaluation
         self._rb11 = float(self.MRB[0, 0])

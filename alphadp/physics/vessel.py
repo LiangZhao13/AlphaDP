@@ -1,4 +1,4 @@
-"""3-DOF vessel dynamics interface (`BaseVessel`) and default Supply Vessel model."""
+"""3-DOF vessel dynamics interface (`BaseVessel`) for custom marine vessels."""
 
 from __future__ import annotations
 
@@ -169,78 +169,3 @@ class BaseVessel(ABC):
     def current_drag_force(self, nu_current: np.ndarray) -> np.ndarray:
         """Equivalent linearized body-frame current drag force `D @ nu_c` for diagnostics."""
         return np.asarray(nu_current, dtype=np.float64) @ self.D.T
-
-
-class SupplyVesselModel(BaseVessel):
-    """Linear 3-DOF supply vessel DP model matching the baseline formulation:
-
-        M * nu_dot + D * (nu - nu_c) = tau
-        eta_dot = R(psi) * nu
-    """
-
-    def __init__(self, config: VesselConfig | None = None):
-        self.config = config if config is not None else VesselConfig()
-        L = self.config.length
-        g = self.config.g
-        mass = self.config.mass
-
-        T = np.diag([1.0, 1.0, 1.0 / L])
-        Tinv = np.diag([1.0, 1.0, L])
-
-        Mbis = np.asarray(self.config.m_bis, dtype=np.float64)
-        Dbis = np.asarray(self.config.d_bis, dtype=np.float64)
-
-        self._M = mass * (Tinv @ Tinv) @ (T @ Mbis @ Tinv)
-        self._D = mass * (Tinv @ Tinv) @ (np.sqrt(g / L) * T @ Dbis @ Tinv)
-        self._M_inv = np.linalg.inv(self._M)
-        self._M_inv_D = self._M_inv @ self._D
-
-    def dynamics(self, x: np.ndarray, tau: np.ndarray) -> tuple[np.ndarray, float]:
-        """Scalar state derivative xdot = [eta_dot, nu_dot] matching original supply_dynamics."""
-        x_arr = np.asarray(x, dtype=np.float64).reshape(-1, 1)
-        tau_arr = np.asarray(tau, dtype=np.float64).reshape(-1, 1)
-        if x_arr.shape[0] != 6:
-            raise ValueError("x must be size 6")
-        if tau_arr.shape[0] != 3:
-            raise ValueError("tau must be size 3")
-
-        psi = x_arr[2, 0]
-        c = np.cos(psi)
-        s = np.sin(psi)
-        R = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
-
-        A_top = np.hstack((np.zeros((3, 3)), R))
-        A_bot = np.hstack((np.zeros((3, 3)), -self._M_inv_D))
-        A = np.vstack((A_top, A_bot))
-        B = np.vstack((np.zeros((3, 3)), self._M_inv))
-
-        xdot = (A @ x_arr + B @ tau_arr).flatten()
-        U = float(np.sqrt(x_arr[3, 0] ** 2 + x_arr[4, 0] ** 2))
-        return xdot, U
-
-    def accel_batched(self, nu_rel: np.ndarray, tau_total: np.ndarray) -> np.ndarray:
-        """Compute body-frame acceleration nu_dot for shape (N, 3) arrays."""
-        return tau_total @ self._M_inv.T - nu_rel @ self._M_inv_D.T
-
-    def acceleration(
-        self,
-        eta: np.ndarray,
-        nu: np.ndarray,
-        tau: np.ndarray,
-        current: np.ndarray,
-    ) -> np.ndarray:
-        """Compute body-frame acceleration for 1D `(3,)` vectors."""
-        nu_rel = np.asarray(nu, dtype=np.float64) - np.asarray(current, dtype=np.float64)
-        tau_a = np.asarray(tau, dtype=np.float64)
-        return self._M_inv @ tau_a - self._M_inv_D @ nu_rel
-
-    def acceleration_batch(
-        self,
-        eta: np.ndarray,
-        nu: np.ndarray,
-        tau: np.ndarray,
-        current: np.ndarray,
-    ) -> np.ndarray:
-        """Vectorized body-frame acceleration matching baseline `accel_batched` exactly."""
-        nu_rel = np.asarray(nu, dtype=np.float64) - np.asarray(current, dtype=np.float64)
-        return self.accel_batched(nu_rel, np.asarray(tau, dtype=np.float64))

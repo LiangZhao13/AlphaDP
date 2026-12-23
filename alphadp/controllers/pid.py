@@ -10,15 +10,16 @@ from alphadp.config import ThrusterConfig, VesselConfig
 from alphadp.controllers.allocation import ThrustAllocator
 from alphadp.controllers.base import BaseDPController
 from alphadp.physics.math_utils import ssa
+from alphadp.physics.mss_vessels import MSSOSVVessel
 from alphadp.physics.thrusters import ThrusterSystem
-from alphadp.physics.vessel import BaseVessel, SupplyVesselModel
+from alphadp.physics.vessel import BaseVessel
 
 
 def _resolve_vessel_matrices(vessel: BaseVessel | VesselConfig | None) -> tuple[np.ndarray, np.ndarray]:
     if vessel is None:
-        model = SupplyVesselModel()
+        model: BaseVessel = MSSOSVVessel()
     elif isinstance(vessel, VesselConfig):
-        model = SupplyVesselModel(vessel)
+        model = MSSOSVVessel(vessel)
     else:
         model = vessel
     return np.asarray(model.M, dtype=np.float64), np.asarray(model.D, dtype=np.float64)
@@ -40,7 +41,7 @@ class PIDDPController(BaseDPController):
         self,
         vessel: BaseVessel | VesselConfig | None = None,
         thrusters: ThrusterConfig | ThrusterSystem | None = None,
-        wn: Sequence[float] = (0.30, 0.30, 0.28),
+        wn: Sequence[float] = (0.26, 0.26, 0.26),
         zeta: Sequence[float] = (0.95, 0.95, 1.00),
         ki_scale: float = 0.25,
         kp: Sequence[float] | None = None,

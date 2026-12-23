@@ -6,18 +6,18 @@ import numpy as np
 from gymnasium.utils.env_checker import check_env
 
 from alphadp.config import DisturbanceConfig, EKFConfig, EnvConfig
-from alphadp.envs import SupplyVesselDPEnv, VecSupplyVesselDPEnv
+from alphadp.envs import DPEnv, VecDPEnv
 
 
 def test_gymnasium_check_env():
     cfg = EnvConfig(disturbance=DisturbanceConfig.moderate(), ekf=EKFConfig(enabled=True), max_control_steps=20)
-    env = SupplyVesselDPEnv(config=cfg, seed=42)
+    env = DPEnv(config=cfg, seed=42)
     check_env(env, skip_render_check=True)
 
 
 def test_vec_env_final_obs_on_truncation():
     cfg = EnvConfig(disturbance=DisturbanceConfig.moderate(), ekf=EKFConfig(enabled=True), max_control_steps=5)
-    vec = VecSupplyVesselDPEnv(config=cfg, num_envs=4, seed=123)
+    vec = VecDPEnv(config=cfg, num_envs=4, seed=123)
     obs = vec.reset(seed=123)
     assert obs.shape == (4, cfg.obs_dim)
 

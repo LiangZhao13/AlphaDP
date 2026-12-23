@@ -70,6 +70,12 @@ def test_level3_base_vessel_auto_linearization_and_env():
 
 
 def test_mss_osv_model_physics_and_controllers(tmp_path: Path):
+    default_cfg = alphadp.EnvConfig()
+    assert default_cfg.act_dim == 4
+    assert default_cfg.obs_dim == 20
+    default_sim = alphadp.DPSimulator(default_cfg, num_envs=1)
+    assert isinstance(default_sim.vessel, alphadp.MSSOSVVessel)
+
     mss_v = alphadp.MSSOSVVessel()
     mss_cfg = alphadp.mss_osv_env_config(disturbance="moderate", ekf=True)
     assert mss_cfg.act_dim == 4

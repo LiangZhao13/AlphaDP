@@ -18,7 +18,7 @@ from alphadp.algorithms.ppo import PPOAgent
 from alphadp.algorithms.replay_buffer import ReplayBuffer
 from alphadp.config import DisturbanceConfig, EnvConfig, VesselConfig
 from alphadp.envs.reward import RewardBuilder, RewardContext
-from alphadp.envs.vec_dp_env import VecSupplyVesselDPEnv
+from alphadp.envs.vec_dp_env import VecDPEnv
 from alphadp.evaluation.evaluator import evaluate
 from alphadp.evaluation.plotting import plot_training_curves
 from alphadp.physics.vessel import BaseVessel
@@ -157,7 +157,7 @@ def train(
         }
     _save_json(config_json_path, meta_base)
 
-    env = VecSupplyVesselDPEnv(config=cfg, num_envs=n_envs, seed=seed, reward_fn=reward_fn, vessel=vessel)
+    env = VecDPEnv(config=cfg, num_envs=n_envs, seed=seed, reward_fn=reward_fn, vessel=vessel)
     ep_returns: deque[float] = deque(maxlen=100)
     train_records: list[dict[str, Any]] = []
     eval_records: list[dict[str, Any]] = []

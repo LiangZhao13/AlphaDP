@@ -39,7 +39,7 @@ class _RawCustomModule(nn.Module):
 @pytest.mark.parametrize("backbone_name", ["mlp", "residual", "se_mlp", "attention"])
 @pytest.mark.parametrize("algo_name", ["PPO", "TD3", "SAC", "DDPG", "TQC"])
 def test_builtin_backbones_all_algorithms(backbone_name: str, algo_name: str):
-    obs_dim, act_dim = 24, 6
+    obs_dim, act_dim = 20, 4
     agent = alphadp.create_agent(
         algo=algo_name,
         obs_dim=obs_dim,
@@ -109,28 +109,24 @@ def test_list_backbones_and_register_round_trip(tmp_path: Path):
 def test_raw_unregistered_nn_module_backbone():
     agent = alphadp.create_agent(
         algo="SAC",
-        obs_dim=24,
-        act_dim=6,
+        obs_dim=20,
+        act_dim=4,
         hidden_dim=64,
         backbone=_RawCustomModule,
         device="cpu",
     )
-    act = agent.select_action(np.random.randn(5, 24).astype(np.float32), deterministic=True)
-    assert act.shape == (5, 6)
+    act = agent.select_action(np.random.randn(5, 20).astype(np.float32), deterministic=True)
+    assert act.shape == (5, 4)
     assert np.all(np.isfinite(act))
 
 
 def test_default_checkpoint_compatibility(tmp_path: Path):
-    # Verify backbone=None preserves original baseline layer names & loads existing checkpoints
-    existing = Path("/home/antigravity/AlphaDP/runs/convergence_verify/ppo/best_model.pt")
-    if existing.exists():
-        loaded = alphadp.load_model(existing, device="cpu")
-        act = loaded.select_action(np.zeros(24, dtype=np.float32), deterministic=True)
-        assert act.shape == (6,)
-        assert np.all(np.isfinite(act))
-    else:
-        agent = alphadp.create_agent("PPO", obs_dim=24, act_dim=6, device="cpu")
-        ckpt = tmp_path / "default_ppo.pt"
-        agent.save(ckpt)
-        loaded = alphadp.load_model(ckpt, device="cpu")
-        assert "actor_backbone" not in loaded.get_config()
+    # Verify backbone=None preserves default layer names and round-trips cleanly
+    agent = alphadp.create_agent("PPO", obs_dim=20, act_dim=4, device="cpu")
+    ckpt = tmp_path / "default_ppo.pt"
+    agent.save(ckpt)
+    loaded = alphadp.load_model(ckpt, device="cpu")
+    assert "actor_backbone" not in loaded.get_config()
+    act = loaded.select_action(np.zeros(20, dtype=np.float32), deterministic=True)
+    assert act.shape == (4,)
+    assert np.all(np.isfinite(act))

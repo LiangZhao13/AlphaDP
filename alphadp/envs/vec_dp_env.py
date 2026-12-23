@@ -1,4 +1,4 @@
-"""Vectorized end-to-end 6-thruster supply vessel DP environment."""
+"""Vectorized end-to-end 4-thruster nonlinear MSS OSV DP environment."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from alphadp.physics.simulator import DPSimulator
 from alphadp.physics.vessel import BaseVessel
 
 
-class VecSupplyVesselDPEnv:
+class VecDPEnv:
     """Fast vectorized DP environment with disturbances, EKF observer, and auto-reset.
 
     On episode completion, captures `final_obs` BEFORE resetting so both on-policy

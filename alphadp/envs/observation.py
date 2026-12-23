@@ -19,7 +19,7 @@ def build_observation(
     bias_body_est: np.ndarray | None = None,
     include_bias: bool = True,
 ) -> np.ndarray:
-    """Construct body-frame DP observation vector (21-dim or 24-dim with EKF bias).
+    """Construct body-frame DP observation vector (17-dim or 20-dim with EKF bias for 4 thrusters).
 
     Works identically for single state `(3,)` and batched states `(N, 3)`.
     """

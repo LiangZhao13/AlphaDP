@@ -6,7 +6,7 @@ import numpy as np
 
 from alphadp.config import EKFConfig
 from alphadp.physics.math_utils import ssa
-from alphadp.physics.vessel import SupplyVesselModel
+from alphadp.physics.vessel import BaseVessel
 
 
 class MarineDPEKF:
@@ -25,7 +25,7 @@ class MarineDPEKF:
 
     def __init__(
         self,
-        vessel: SupplyVesselModel,
+        vessel: BaseVessel,
         config: EKFConfig | None = None,
         wave_tp_default: float = 7.5,
         num_envs: int = 1,
