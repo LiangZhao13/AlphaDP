@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alphadp"
+version = "0.1.0"
+description = "End-to-end Deep Reinforcement Learning Dynamic Positioning (DP) library for marine supply vessels with EKF wave filtering and wind/wave/current disturbances."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "pandas>=2.0",
+    "matplotlib>=3.7",
+    "gymnasium>=0.29",
+    "torch>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "jupyter>=1.0",
+    "nbformat>=5.0",
+    "nbconvert>=7.0",
+    "ipykernel>=6.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["alphadp*"]
+
+[tool.setuptools.package-data]
+alphadp = ["pretrained/*.pt", "pretrained/*.json"]
