@@ -39,7 +39,7 @@ class VecDPEnv:
 
         self.sim = DPSimulator(self.config, num_envs=self.num_envs, seed=seed)
         self.ref_model = DPReferenceModel(
-            self.sim.vessel, self.sim.thrusters, config=self.config.reference_model, num_envs=self.num_envs
+            config=self.config.reference_model, num_envs=self.num_envs
         )
         self.eta_sp = np.zeros((self.num_envs, 3), dtype=np.float64)
         self.eta_ref = np.zeros((self.num_envs, 3), dtype=np.float64)

@@ -482,10 +482,10 @@ def plot_tracking_and_thrusters(
 def plot_ekf_diagnostics(
     df: pd.DataFrame,
     save_dir: str | Path | None = None,
-    title: str = "EKF Wave Filtering & Environmental Bias Estimation",
+    title: str = "Model-Free Kinematic EKF Wave Filtering & State Estimation",
     show: bool = False,
 ) -> tuple[plt.Figure, list[Path]]:
-    """3-panel EKF observer diagnostics: pose, velocity, and body-frame bias."""
+    """3-panel EKF observer diagnostics: pose, velocity, and body-frame acceleration."""
     _apply_style()
     t = df["time_s"].to_numpy()
     fig, axes = plt.subplots(3, 1, figsize=(11.8, 13.4), sharex=True)
@@ -516,21 +516,21 @@ def plot_ekf_diagnostics(
     )
     axes[1].legend(loc="upper center", ncol=4, fontsize=16.5, frameon=True)
 
-    # Panel 2: Body-frame environmental bias force (kN)
-    b_true_x = df["tau_env_true_x_N"] / 1e3
-    b_ekf_x = df["bias_ekf_x_N"] / 1e3
-    b_true_y = df["tau_env_true_y_N"] / 1e3
-    b_ekf_y = df["bias_ekf_y_N"] / 1e3
-    axes[2].plot(t, b_true_x, color="#1F77B4", linewidth=2.1, alpha=0.85, label=r"True $\tau_{\mathrm{env},x}$")
-    axes[2].plot(t, b_ekf_x, color="#1F77B4", linestyle="--", linewidth=2.2, label=r"EKF $\hat{b}_x$")
-    axes[2].plot(t, b_true_y, color="#D62728", linewidth=2.1, alpha=0.85, label=r"True $\tau_{\mathrm{env},y}$")
-    axes[2].plot(t, b_ekf_y, color="#D62728", linestyle="--", linewidth=2.2, label=r"EKF $\hat{b}_y$")
+    # Panel 2: Body-frame low-frequency acceleration (m/s^2)
+    a_true_x = df["accel_true_x_mps2"]
+    a_ekf_x = df["accel_ekf_x_mps2"]
+    a_true_y = df["accel_true_y_mps2"]
+    a_ekf_y = df["accel_ekf_y_mps2"]
+    axes[2].plot(t, a_true_x, color="#1F77B4", linewidth=2.1, alpha=0.85, label=r"True $a_x$")
+    axes[2].plot(t, a_ekf_x, color="#1F77B4", linestyle="--", linewidth=2.2, label=r"EKF $\hat{a}_x$")
+    axes[2].plot(t, a_true_y, color="#D62728", linewidth=2.1, alpha=0.85, label=r"True $a_y$")
+    axes[2].plot(t, a_ekf_y, color="#D62728", linestyle="--", linewidth=2.2, label=r"EKF $\hat{a}_y$")
     axes[2].set_xlabel(r"Time $t$ (s)", color="black")
-    axes[2].set_ylabel("Body Force (kN)", color="black")
+    axes[2].set_ylabel(r"Body Accel ($\mathrm{m/s^2}$)", color="black")
     axes[2].tick_params(axis="both", colors="black")
     axes[2].grid(True, linestyle="--", alpha=0.45)
     _set_ylim_with_legend_headroom(
-        axes[2], [b_true_x, b_ekf_x, b_true_y, b_ekf_y], top_frac=0.42, bot_frac=0.08
+        axes[2], [a_true_x, a_ekf_x, a_true_y, a_ekf_y], top_frac=0.42, bot_frac=0.08
     )
     axes[2].legend(loc="upper center", ncol=2, fontsize=16.0, frameon=True)
     fig.tight_layout(h_pad=1.6)

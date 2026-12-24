@@ -166,7 +166,7 @@ def evaluate(
 
     sim = DPSimulator(cfg, num_envs=1, seed=seed)
     sim.reset(eta_init=init_eta[None, :], add_noise=True)
-    ref_model = DPReferenceModel(sim.vessel, sim.thrusters, config=cfg.reference_model, num_envs=1)
+    ref_model = DPReferenceModel(config=cfg.reference_model, num_envs=1)
     ref_init = init_eta if cfg.reference_model.enabled else targets[0]
     ref_model.reset(eta_init=ref_init[None, :])
     if is_classical:
@@ -242,8 +242,9 @@ def evaluate(
         eta_e = diag["eta_ekf"][0]
         nu_e = diag["nu_ekf"][0]
         eta_wf_e = diag["eta_wf_ekf"][0]
-        bias_ned_e = diag["bias_ned_ekf"][0]
-        bias_body_e = diag["bias_body_ekf"][0]
+        accel_ned_e = diag["accel_ned_ekf"][0]
+        accel_body_e = diag["accel_body_ekf"][0]
+        accel_body_t = diag["accel_body_true"][0]
         n_act = diag["n_actual"][0]
         n_cmd = diag["n_command"][0]
         thr_f = diag["thr_forces"][0]
@@ -252,7 +253,6 @@ def evaluate(
         tau_wave2 = diag["tau_wave2"][0]
         tau_curr = diag["tau_curr_eq"][0]
         tau_env = diag["tau_env_true_body"][0]
-        tau_lumped = diag["tau_ekf_lumped_body"][0]
 
         if not np.all(np.isfinite(np.r_[eta_t, nu_t, n_act])):
             raise FloatingPointError(f"Non-finite vessel state encountered at step {step}.")
@@ -340,12 +340,15 @@ def evaluate(
             "x_wf_ekf_m": eta_wf_e[0],
             "y_wf_ekf_m": eta_wf_e[1],
             "psi_wf_ekf_deg": float(np.rad2deg(eta_wf_e[2])),
-            "bias_ned_ekf_x_N": bias_ned_e[0],
-            "bias_ned_ekf_y_N": bias_ned_e[1],
-            "bias_ned_ekf_n_Nm": bias_ned_e[2],
-            "bias_ekf_x_N": bias_body_e[0],
-            "bias_ekf_y_N": bias_body_e[1],
-            "bias_ekf_n_Nm": bias_body_e[2],
+            "accel_ned_ekf_x_mps2": accel_ned_e[0],
+            "accel_ned_ekf_y_mps2": accel_ned_e[1],
+            "accel_ned_ekf_psi_radps2": accel_ned_e[2],
+            "accel_ekf_x_mps2": accel_body_e[0],
+            "accel_ekf_y_mps2": accel_body_e[1],
+            "accel_ekf_psi_radps2": accel_body_e[2],
+            "accel_true_x_mps2": accel_body_t[0],
+            "accel_true_y_mps2": accel_body_t[1],
+            "accel_true_psi_radps2": accel_body_t[2],
             # Backward-compatible convenient aliases
             "x_m": eta_e[0],
             "y_m": eta_e[1],
@@ -375,9 +378,6 @@ def evaluate(
             "tau_env_true_x_N": tau_env[0],
             "tau_env_true_y_N": tau_env[1],
             "tau_env_true_n_Nm": tau_env[2],
-            "tau_ekf_lumped_x_N": tau_lumped[0],
-            "tau_ekf_lumped_y_N": tau_lumped[1],
-            "tau_ekf_lumped_n_Nm": tau_lumped[2],
             # Sea state signals
             "wind_speed_mps": float(diag["wind_speed"][0]),
             "wind_dir_deg": float(diag["wind_dir_deg"][0]),
@@ -421,14 +421,10 @@ def evaluate(
     raw_yaw_err = np.abs(np.rad2deg(ssa(df["psi_meas_rad"] - df["psi_true_rad"])))
     ekf_yaw_err = np.abs(np.rad2deg(ssa(df["psi_ekf_rad"] - df["psi_true_rad"])))
     ekf_vel_err = np.hypot(df["u_ekf_mps"] - df["u_true_mps"], df["v_ekf_mps"] - df["v_true_mps"])
-    bias_force_err = np.hypot(
-        df["bias_ekf_x_N"] - df["tau_env_true_x_N"],
-        df["bias_ekf_y_N"] - df["tau_env_true_y_N"],
-    ) / 1e3
-    lumped_force_err = np.hypot(
-        df["bias_ekf_x_N"] - df["tau_ekf_lumped_x_N"],
-        df["bias_ekf_y_N"] - df["tau_ekf_lumped_y_N"],
-    ) / 1e3
+    ekf_accel_err = np.hypot(
+        df["accel_ekf_x_mps2"] - df["accel_true_x_mps2"],
+        df["accel_ekf_y_mps2"] - df["accel_true_y_mps2"],
+    )
     rpm_util = np.mean(
         [np.abs(df[f"n_actual_{j + 1}_rpm"]) / n_max[j] for j in range(cfg.act_dim)], axis=0
     )
@@ -446,8 +442,7 @@ def evaluate(
         "raw_yaw_rmse_deg": float(np.sqrt(np.mean(raw_yaw_err**2))),
         "ekf_yaw_rmse_deg": float(np.sqrt(np.mean(ekf_yaw_err**2))),
         "ekf_vel_rmse_mps": float(np.sqrt(np.mean(ekf_vel_err**2))),
-        "ekf_bias_force_rmse_kN": float(np.sqrt(np.mean(bias_force_err**2))),
-        "ekf_lumped_dist_rmse_kN": float(np.sqrt(np.mean(lumped_force_err**2))),
+        "ekf_accel_rmse_mps2": float(np.sqrt(np.mean(ekf_accel_err**2))),
         "mean_thruster_util_pct": float(100.0 * np.mean(rpm_util)),
     }
 
@@ -488,7 +483,7 @@ def evaluate(
         f"  EKF Pos RMSE (vs Raw) : {metrics['ekf_pos_rmse_m']:.3f} m (raw {metrics['raw_pos_rmse_m']:.3f} m)",
         f"  EKF Yaw RMSE (vs Raw) : {metrics['ekf_yaw_rmse_deg']:.3f} deg (raw {metrics['raw_yaw_rmse_deg']:.3f} deg)",
         f"  EKF Vel RMSE          : {metrics['ekf_vel_rmse_mps']:.4f} m/s",
-        f"  EKF Bias RMSE(Env/Lmp): {metrics['ekf_bias_force_rmse_kN']:.1f} kN / {metrics['ekf_lumped_dist_rmse_kN']:.1f} kN",
+        f"  EKF Accel RMSE        : {metrics['ekf_accel_rmse_mps2']:.4f} m/s^2",
         f"  Mean Thruster Util.   : {metrics['mean_thruster_util_pct']:.1f} %",
     ]
     if "settling_time_s" in metrics:

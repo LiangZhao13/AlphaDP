@@ -39,7 +39,6 @@ class DPSimulator:
             seed=seed + 1000,
         )
         self.ekf = MarineDPEKF(
-            vessel=self.vessel,
             config=self.config.ekf,
             wave_tp_default=self.config.disturbance.wave_tp,
             num_envs=self.num_envs,
@@ -94,9 +93,9 @@ class DPSimulator:
         self.ekf.reset(idx, eta_init=self.eta_meas[idx])
 
     def get_feedback(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Return state feedback (eta_est, nu_est, bias_body_est) for the controller."""
+        """Return state feedback (eta_est, nu_est, accel_body_est) for the controller."""
         if self.config.ekf.enabled:
-            return self.ekf.eta_hat, self.ekf.nu_hat, self.ekf.bias_body_hat
+            return self.ekf.eta_hat, self.ekf.nu_hat, self.ekf.accel_body_hat
         return (
             self.eta_meas.copy(),
             self.nu.copy(),
@@ -148,9 +147,9 @@ class DPSimulator:
         # 5. Sensor measurement (true LF + 1st-order WF + GNSS/gyro noise)
         self._sample_measurement(np.arange(self.num_envs), add_noise=add_noise)
 
-        # 6. EKF observer step
+        # 6. Model-free kinematic EKF observer step
         if self.config.ekf.enabled and update_ekf:
-            self.ekf.step(tau_thr, self.eta_meas, self.dt)
+            self.ekf.step(self.eta_meas, self.dt)
 
         if not return_diagnostics:
             return action_clipped, None
@@ -161,8 +160,10 @@ class DPSimulator:
         )
         tau_curr_eq = (nu_dot - nu_dot_no_curr) @ self.vessel.M.T
         tau_env_true_body = tau_wind + tau_wave2 + tau_curr_eq
-        # Equivalent lumped disturbance seen by the linearized EKF internal model (M * nu_dot + D * nu - tau_thr)
-        tau_ekf_lumped_body = nu_dot @ self.vessel.M.T + nu_pre @ self.vessel.D.T - tau_thr
+        # True inertial acceleration expressed in body frame: R(psi)^T @ eta_ddot = nu_dot + S(r) @ nu
+        accel_body_true = nu_dot.copy()
+        accel_body_true[:, 0] -= nu_pre[:, 2] * nu_pre[:, 1]
+        accel_body_true[:, 1] += nu_pre[:, 2] * nu_pre[:, 0]
 
         diag = {
             "eta_true": self.eta.copy(),
@@ -172,8 +173,9 @@ class DPSimulator:
             "eta_ekf": self.ekf.eta_hat if self.config.ekf.enabled else self.eta_meas.copy(),
             "nu_ekf": self.ekf.nu_hat if self.config.ekf.enabled else self.nu.copy(),
             "eta_wf_ekf": self.ekf.eta_wf_hat if self.config.ekf.enabled else np.zeros_like(self.eta),
-            "bias_ned_ekf": self.ekf.bias_ned_hat if self.config.ekf.enabled else np.zeros_like(self.eta),
-            "bias_body_ekf": self.ekf.bias_body_hat if self.config.ekf.enabled else np.zeros_like(self.eta),
+            "accel_ned_ekf": self.ekf.accel_ned_hat if self.config.ekf.enabled else np.zeros_like(self.eta),
+            "accel_body_ekf": self.ekf.accel_body_hat if self.config.ekf.enabled else np.zeros_like(self.eta),
+            "accel_body_true": accel_body_true,
             "n_actual": self.n_prop.copy(),
             "n_command": n_cmd.copy(),
             "thr_forces": thr_forces.copy(),
@@ -182,7 +184,6 @@ class DPSimulator:
             "tau_wave2": tau_wave2.copy(),
             "tau_curr_eq": tau_curr_eq.copy(),
             "tau_env_true_body": tau_env_true_body.copy(),
-            "tau_ekf_lumped_body": tau_ekf_lumped_body.copy(),
             "nu_current": nu_current.copy(),
             "wind_speed": self.disturbances.wind_speed_inst.copy(),
             "wind_dir_deg": np.rad2deg(self.disturbances.wind_dir_inst),

@@ -162,8 +162,8 @@ def test_disturbance_directions_and_magnitudes():
     assert diag["nu_current"][0, 0] == 0.4
 
 
-def test_ekf_wave_filtering_and_bias_tracking():
-    """Verify EKF reduces wave-corrupted measurement error and estimates environmental bias."""
+def test_ekf_wave_filtering_and_kinematic_estimation():
+    """Verify model-free kinematic EKF filters wave noise and tracks velocity/acceleration without M or D."""
     cfg = EnvConfig(
         disturbance=DisturbanceConfig(
             enabled=True,
@@ -185,25 +185,32 @@ def test_ekf_wave_filtering_and_bias_tracking():
     sim = DPSimulator(cfg, num_envs=1, seed=7)
     sim.reset(eta_init=np.array([[0.0, 0.0, 0.0]]), add_noise=True)
 
-    raw_errs, ekf_errs, bias_y_est, bias_y_true = [], [], [], []
+    # Confirm EKF holds no hydrodynamic matrices or vessel reference
+    assert not hasattr(sim.ekf, "vessel")
+    assert not hasattr(sim.ekf, "M_inv")
+    assert not hasattr(sim.ekf, "M_inv_D")
+
+    raw_errs, ekf_errs, vel_errs, acc_y_est, acc_y_true = [], [], [], [], []
     # Run 60 seconds (600 steps)
     for k in range(600):
         _, diag = sim.step(np.zeros(4), add_noise=True, update_ekf=True, return_diagnostics=True)
         assert np.all(np.isfinite(diag["eta_ekf"]))
+        assert np.all(np.isfinite(diag["nu_ekf"]))
+        assert np.all(np.isfinite(diag["accel_body_ekf"]))
         if k >= 200:
             raw_errs.append(np.hypot(diag["eta_meas"][0, 0] - diag["eta_true"][0, 0], diag["eta_meas"][0, 1] - diag["eta_true"][0, 1]))
             ekf_errs.append(np.hypot(diag["eta_ekf"][0, 0] - diag["eta_true"][0, 0], diag["eta_ekf"][0, 1] - diag["eta_true"][0, 1]))
-            bias_y_est.append(diag["bias_body_ekf"][0, 1])
-            bias_y_true.append(diag["tau_env_true_y_N"] if "tau_env_true_y_N" in diag else diag["tau_env_true_body"][0, 1])
+            vel_errs.append(np.hypot(diag["nu_ekf"][0, 0] - diag["nu_true"][0, 0], diag["nu_ekf"][0, 1] - diag["nu_true"][0, 1]))
+            acc_y_est.append(diag["accel_body_ekf"][0, 1])
+            acc_y_true.append(diag["accel_body_true"][0, 1])
 
     raw_rmse = float(np.sqrt(np.mean(np.square(raw_errs))))
     ekf_rmse = float(np.sqrt(np.mean(np.square(ekf_errs))))
-    assert ekf_rmse < raw_rmse * 0.75, f"EKF did not filter waves well: ekf={ekf_rmse:.3f} raw={raw_rmse:.3f}"
-    # Check bias estimate converges to same sign & reasonable magnitude as true sway load
-    final_est = float(np.mean(bias_y_est[-100:]))
-    final_true = float(np.mean(bias_y_true[-100:]))
-    assert final_est > 0.0 and final_true > 0.0
-    assert abs(final_est - final_true) / final_true < 0.35, f"Bias mismatch: est={final_est:.0f}, true={final_true:.0f}"
+    vel_rmse = float(np.sqrt(np.mean(np.square(vel_errs))))
+    assert ekf_rmse < raw_rmse * 0.70, f"EKF did not filter waves well: ekf={ekf_rmse:.3f} raw={raw_rmse:.3f}"
+    assert vel_rmse < 0.20, f"EKF velocity RMSE too high: vel_rmse={vel_rmse:.3f}"
+    # Check sway acceleration estimate tracks positive drift acceleration sign
+    assert float(np.mean(acc_y_est[-100:])) > 0.0 and float(np.mean(acc_y_true[-100:])) > 0.0
 
 
 def test_exact_nonlinear_equivalent_current_load():

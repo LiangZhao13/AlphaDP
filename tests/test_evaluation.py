@@ -32,12 +32,12 @@ def test_evaluate_four_corner_and_point_to_point(tmp_path: Path):
 
     # Check key signal columns exist
     for col in (
-        "x_true_m", "x_meas_m", "x_ekf_m", "u_ekf_mps", "bias_ekf_x_N",
-        "tau_wind_x_N", "tau_wave2_y_N", "tau_curr_eq_x_N", "tau_ekf_lumped_x_N",
+        "x_true_m", "x_meas_m", "x_ekf_m", "u_ekf_mps", "accel_ekf_x_mps2", "accel_true_x_mps2",
+        "tau_wind_x_N", "tau_wave2_y_N", "tau_curr_eq_x_N",
         "n_actual_1_rpm", "n_command_4_rpm", "thrust_4_N",
     ):
         assert col in fc.signals.columns
-    assert "ekf_lumped_dist_rmse_kN" in fc.metrics
+    assert "ekf_accel_rmse_mps2" in fc.metrics
     assert "n_actual_5_rpm" not in fc.signals.columns
 
     # Point-to-point test with rough disturbance override

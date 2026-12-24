@@ -1,4 +1,4 @@
-"""15-state Marine DP Extended Kalman Filter (wave filtering + bias estimation)."""
+"""15-state model-free kinematic Marine DP Extended Kalman Filter (wave filtering + state estimation)."""
 
 from __future__ import annotations
 
@@ -6,18 +6,29 @@ import numpy as np
 
 from alphadp.config import EKFConfig
 from alphadp.physics.math_utils import ssa
-from alphadp.physics.mss_vessels import MSSOSVVessel
 
 
 class MarineDPEKF:
-    """Batched 15-state Marine DP Extended Kalman Filter.
+    """Batched 15-state model-free kinematic Marine DP Extended Kalman Filter.
+
+    Combines a 2nd-order linear wave-frequency harmonic oscillator with a
+    hydrodynamically model-free rigid-body kinematic Singer-acceleration model,
+    requiring zero knowledge of vessel inertia (`M`), damping (`D`), or thruster
+    allocation forces (`tau_thr`).
 
     State vector x (length 15):
-        x[0:3]   = xi_w     (wave filter auxiliary state)
-        x[3:6]   = eta_w    (1st-order wave-frequency motion estimate in NED)
-        x[6:9]   = eta      (low-frequency vessel pose [N, E, psi] estimate in NED)
-        x[9:12]  = nu       (low-frequency vessel velocity [u, v, r] estimate in body frame)
-        x[12:15] = b_scaled (scaled NED environmental bias; b = bias_scale * b_scaled)
+        x[0:3]   = xi_w   (wave filter auxiliary state)
+        x[3:6]   = eta_w  (1st-order wave-frequency motion estimate in NED)
+        x[6:9]   = eta    (low-frequency vessel pose [N, E, psi] estimate in NED)
+        x[9:12]  = nu     (low-frequency vessel velocity [u, v, r] estimate in body frame)
+        x[12:15] = a_ned  (low-frequency NED acceleration [a_N, a_E, a_psi], Singer process)
+
+    Process dynamics:
+        xi_w_dot  = eta_w
+        eta_w_dot = -omega0^2 * xi_w - 2 * lambda * omega0 * eta_w + w_w
+        eta_dot   = R(psi) * nu
+        nu_dot    = R(psi)^T * a_ned - S(r) * nu + w_nu
+        a_ned_dot = -(1 / T_a) * a_ned + w_a
 
     Uses analytical Jacobian linearization, wrapped yaw innovation, and Joseph-form
     covariance update for guaranteed symmetry and numerical stability.
@@ -25,30 +36,23 @@ class MarineDPEKF:
 
     def __init__(
         self,
-        vessel: MSSOSVVessel,
         config: EKFConfig | None = None,
         wave_tp_default: float = 7.5,
         num_envs: int = 1,
     ):
-        if not isinstance(vessel, MSSOSVVessel):
-            raise TypeError(f"Expected MSSOSVVessel, got {type(vessel).__name__}.")
-        self.vessel = vessel
         self.config = config if config is not None else EKFConfig()
         self.num_envs = int(num_envs)
-
-        self.M_inv = vessel.M_inv
-        self.M_inv_D = vessel.M_inv_D
 
         if self.config.wave_omega0 is not None:
             self.omega0 = float(self.config.wave_omega0)
         else:
             self.omega0 = float(2.0 * np.pi / max(wave_tp_default, 1.0))
         self.lam = float(self.config.wave_lambda)
-        self.T_b = float(self.config.bias_time_constant)
-        self.bias_scale = np.asarray(self.config.bias_scale, dtype=np.float64)
-        self.M_inv_S = self.M_inv * self.bias_scale[None, :]  # maps b_scaled -> nu_dot
+        self.T_a = float(self.config.accel_time_constant)
+        if not np.isfinite(self.T_a) or self.T_a <= 0.0:
+            raise ValueError(f"EKFConfig.accel_time_constant must be > 0, got {self.T_a}.")
 
-        # Measurement matrix H (3 x 15)
+        # Measurement matrix H (3 x 15): y = eta + eta_w + v
         self.H = np.zeros((3, 15), dtype=np.float64)
         if self.config.wave_filtering:
             self.H[:, 3:6] = np.eye(3)
@@ -68,7 +72,7 @@ class MarineDPEKF:
             q_diag[3:6] = 1e-10
         q_diag[6:9] = np.array([1e-6, 1e-6, 1e-8], dtype=np.float64)
         q_diag[9:12] = np.asarray(self.config.q_nu, dtype=np.float64) ** 2
-        q_diag[12:15] = np.asarray(self.config.q_bias, dtype=np.float64) ** 2
+        q_diag[12:15] = np.asarray(self.config.q_accel, dtype=np.float64) ** 2
         self.Q_c = np.diag(q_diag)
 
         # Initial covariance P0 (15 x 15)
@@ -78,7 +82,7 @@ class MarineDPEKF:
                 0.5, 0.5, 0.005,       # eta_w
                 0.2, 0.2, 0.01,        # eta
                 0.05, 0.05, 0.002,     # nu
-                1.0, 1.0, 0.25,        # b_scaled
+                0.01, 0.01, 0.0005,    # a_ned
             ],
             dtype=np.float64,
         )
@@ -130,8 +134,9 @@ class MarineDPEKF:
         psi = self.x[:, 8]
         u = self.x[:, 9]
         v = self.x[:, 10]
-        bx = self.x[:, 12] * self.bias_scale[0]
-        by = self.x[:, 13] * self.bias_scale[1]
+        r = self.x[:, 11]
+        ax = self.x[:, 12]
+        ay = self.x[:, 13]
         c = np.cos(psi)
         s = np.sin(psi)
 
@@ -147,33 +152,31 @@ class MarineDPEKF:
         F[:, 6, 8] = dt * (-s * u - c * v)
         F[:, 7, 8] = dt * (c * u - s * v)
 
-        # d(nu_dot)/d(nu) = -M_inv * D
-        F[:, 9:12, 9:12] = self.I15[:3, :3] - dt * self.M_inv_D
+        # nu_dot = R(psi)^T * a_ned - S(r) * nu
+        #   u_dot =  c*ax + s*ay + r*v
+        #   v_dot = -s*ax + c*ay - r*u
+        #   r_dot =  a_psi
+        F[:, 9, 8] = dt * (-s * ax + c * ay)
+        F[:, 10, 8] = dt * (-c * ax - s * ay)
+        F[:, 9, 10] = dt * r
+        F[:, 9, 11] = dt * v
+        F[:, 10, 9] = -dt * r
+        F[:, 10, 11] = -dt * u
+        F[:, 9, 12] = dt * c
+        F[:, 9, 13] = dt * s
+        F[:, 10, 12] = -dt * s
+        F[:, 10, 13] = dt * c
+        F[:, 11, 14] = dt
 
-        # d(nu_dot)/d(b_scaled) = M_inv * R(psi)^T * diag(bias_scale)
-        # R(psi)^T has top-left [[c, s], [-s, c]]
-        s0, s1, s2 = self.bias_scale[0], self.bias_scale[1], self.bias_scale[2]
-        m_inv = self.M_inv
-        for row in range(3):
-            F[:, 9 + row, 12] = dt * s0 * (m_inv[row, 0] * c - m_inv[row, 1] * s)
-            F[:, 9 + row, 13] = dt * s1 * (m_inv[row, 0] * s + m_inv[row, 1] * c)
-            F[:, 9 + row, 14] = dt * s2 * m_inv[row, 2]
-
-        # d(nu_dot)/d(psi) = M_inv * d(R(psi)^T * b_ned)/d(psi)
-        dRtb_0 = -s * bx + c * by
-        dRtb_1 = -c * bx - s * by
-        for row in range(3):
-            F[:, 9 + row, 8] = dt * (m_inv[row, 0] * dRtb_0 + m_inv[row, 1] * dRtb_1)
-
-        # Bias Gauss-Markov decay
-        decay = 1.0 - dt / self.T_b
+        # Singer acceleration Gauss-Markov decay
+        decay = 1.0 - dt / self.T_a
         F[:, 12, 12] = decay
         F[:, 13, 13] = decay
         F[:, 14, 14] = decay
 
         return F
 
-    def predict(self, tau_thruster: np.ndarray, dt: float) -> None:
+    def predict(self, dt: float) -> None:
         """EKF time-update (prediction) step at physics timestep dt."""
         F = self._build_jacobian_F(dt)
 
@@ -181,24 +184,26 @@ class MarineDPEKF:
         eta_w = self.x[:, 3:6]
         eta = self.x[:, 6:9]
         nu = self.x[:, 9:12]
-        b_s = self.x[:, 12:15]
-        b_ned = b_s * self.bias_scale[None, :]
+        a_ned = self.x[:, 12:15]
 
-        # Rotate NED bias into body frame: R(psi)^T * b_ned
+        # Rotate NED acceleration into body frame: R(psi)^T * a_ned
         psi = eta[:, 2]
         c = np.cos(psi)
         s = np.sin(psi)
-        b_body = np.column_stack(
+        a_body = np.column_stack(
             [
-                c * b_ned[:, 0] + s * b_ned[:, 1],
-                -s * b_ned[:, 0] + c * b_ned[:, 1],
-                b_ned[:, 2],
+                c * a_ned[:, 0] + s * a_ned[:, 1],
+                -s * a_ned[:, 0] + c * a_ned[:, 1],
+                a_ned[:, 2],
             ]
         )
 
-        # Semi-implicit Euler matching vessel physics
-        nu_dot = (tau_thruster + b_body) @ self.M_inv.T - nu @ self.M_inv_D.T
+        # Exact rigid-body kinematic acceleration: nu_dot = R(psi)^T * a_ned - S(r) * nu
+        nu_dot = a_body.copy()
+        nu_dot[:, 0] += nu[:, 2] * nu[:, 1]
+        nu_dot[:, 1] -= nu[:, 2] * nu[:, 0]
         nu_next = nu + dt * nu_dot
+
         eta_next = np.empty_like(eta)
         eta_next[:, 0] = eta[:, 0] + dt * (c * nu[:, 0] - s * nu[:, 1])
         eta_next[:, 1] = eta[:, 1] + dt * (s * nu[:, 0] + c * nu[:, 1])
@@ -213,13 +218,13 @@ class MarineDPEKF:
             xi_next = np.zeros_like(xi_w)
             eta_w_next = np.zeros_like(eta_w)
 
-        b_s_next = b_s * (1.0 - dt / self.T_b)
+        a_ned_next = a_ned * (1.0 - dt / self.T_a)
 
         self.x[:, 0:3] = xi_next
         self.x[:, 3:6] = eta_w_next
         self.x[:, 6:9] = eta_next
         self.x[:, 9:12] = nu_next
-        self.x[:, 12:15] = b_s_next
+        self.x[:, 12:15] = a_ned_next
 
         # Covariance prediction: P = F P F^T + dt * Q_c
         self.P = F @ self.P @ np.swapaxes(F, -1, -2) + dt * self.Q_c
@@ -249,9 +254,9 @@ class MarineDPEKF:
         P_new = I_KH @ self.P @ np.swapaxes(I_KH, -1, -2) + KRKt
         self.P = 0.5 * (P_new + np.swapaxes(P_new, -1, -2))
 
-    def step(self, tau_thruster: np.ndarray, eta_meas: np.ndarray, dt: float) -> None:
+    def step(self, eta_meas: np.ndarray, dt: float) -> None:
         """Run one predict + update EKF cycle."""
-        self.predict(tau_thruster, dt)
+        self.predict(dt)
         self.update(eta_meas)
 
     @property
@@ -270,21 +275,21 @@ class MarineDPEKF:
         return self.x[:, 3:6].copy()
 
     @property
-    def bias_ned_hat(self) -> np.ndarray:
-        """Estimated unmodeled environmental bias force/moment in NED, shape (N, 3)."""
-        return self.x[:, 12:15] * self.bias_scale[None, :]
+    def accel_ned_hat(self) -> np.ndarray:
+        """Estimated low-frequency vessel acceleration [a_N, a_E, a_psi] in NED, shape (N, 3)."""
+        return self.x[:, 12:15].copy()
 
     @property
-    def bias_body_hat(self) -> np.ndarray:
-        """Estimated unmodeled environmental bias rotated into vessel body frame, shape (N, 3)."""
-        b_ned = self.bias_ned_hat
+    def accel_body_hat(self) -> np.ndarray:
+        """Estimated low-frequency vessel acceleration rotated into body frame, shape (N, 3)."""
+        a_ned = self.accel_ned_hat
         psi = self.x[:, 8]
         c = np.cos(psi)
         s = np.sin(psi)
         return np.column_stack(
             [
-                c * b_ned[:, 0] + s * b_ned[:, 1],
-                -s * b_ned[:, 0] + c * b_ned[:, 1],
-                b_ned[:, 2],
+                c * a_ned[:, 0] + s * a_ned[:, 1],
+                -s * a_ned[:, 0] + c * a_ned[:, 1],
+                a_ned[:, 2],
             ]
         )

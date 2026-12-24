@@ -33,7 +33,7 @@ class MPCDPController(BaseDPController):
         r_du: float = 15.0,
         terminal_weight: float = 8.0,
         wrench_limit_frac: float = 0.85,
-        use_ekf_bias_ff: bool = True,
+        use_ekf_bias_ff: bool = False,
         bias_filter_tau: float = 8.0,
         ki_offset: float = 0.20,
         name: str = "MPC",

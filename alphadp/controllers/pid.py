@@ -32,7 +32,7 @@ class PIDDPController(BaseDPController):
         kp: Sequence[float] | None = None,
         ki: Sequence[float] | None = None,
         kd: Sequence[float] | None = None,
-        use_ekf_bias_ff: bool = True,
+        use_ekf_bias_ff: bool = False,
         int_limit_frac: float = 0.45,
         name: str = "PID",
     ):

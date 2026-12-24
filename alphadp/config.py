@@ -182,27 +182,32 @@ class DisturbanceConfig:
 
 @dataclass
 class EKFConfig:
-    """15-state Marine DP Extended Kalman Filter observer configuration."""
+    """15-state model-free kinematic Marine DP EKF observer configuration.
+
+    Combines a 2nd-order linear wave filter with a rigid-body kinematic
+    Singer-acceleration model with zero dependence on vessel hydrodynamic
+    matrices (`M`, `D`) or thruster allocation forces.
+    """
 
     enabled: bool = True
     wave_filtering: bool = True
     wave_omega0: float | None = None  # Auto-derived from 2*pi/wave_tp if None
     wave_lambda: float = 0.10
-    bias_time_constant: float = 1000.0
+    accel_time_constant: float = 15.0
     measurement_std: Tuple[float, float, float] = (0.01, 0.01, 0.0001)
-    q_wave: Tuple[float, float, float] = (0.06, 0.06, 0.002)
-    q_nu: Tuple[float, float, float] = (0.015, 0.015, 0.0015)
-    q_bias: Tuple[float, float, float] = (0.18, 0.18, 0.18)
-    bias_scale: Tuple[float, float, float] = (1e5, 1e5, 1e7)
+    q_wave: Tuple[float, float, float] = (0.18, 0.18, 0.006)
+    q_nu: Tuple[float, float, float] = (0.15, 0.15, 0.015)
+    q_accel: Tuple[float, float, float] = (0.015, 0.015, 0.003)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "EKFConfig":
-        d = dict(data)
-        for key in ("measurement_std", "q_wave", "q_nu", "q_bias", "bias_scale"):
-            if key in d:
+        valid_names = {f.name for f in fields(cls)}
+        d = {k: v for k, v in data.items() if k in valid_names and (v is not None or k == "wave_omega0")}
+        for key in ("measurement_std", "q_wave", "q_nu", "q_accel"):
+            if key in d and d[key] is not None:
                 d[key] = tuple(float(v) for v in d[key])
         return cls(**d)
 
@@ -240,25 +245,20 @@ class RewardConfig:
 
 @dataclass
 class ReferenceModelConfig:
-    """Physics-based 3rd-order critically damped DP reference model configuration.
+    """Model-free 3rd-order critically damped DP reference model configuration.
 
-    Derives natural frequencies, speed limits, and acceleration limits directly
-    from vessel inertia `M`, damping `D`, and thruster wrench capacity `tau_max`
-    unless explicitly overridden.
+    Parameterized directly by configurable engineering limits (natural
+    frequencies, maximum velocities, and maximum accelerations) with zero
+    dependence on vessel hydrodynamic matrices (`M`, `D`) or thruster geometry.
     """
 
     enabled: bool = True
-    accel_budget_xy: float = 0.60
-    accel_budget_psi: float = 0.55
-    vel_budget: float = 0.35
-    max_dp_speed_mps: float = 0.80
-    max_dp_yaw_rate_degps: float = 4.0
-    wn_xy: float | None = None
-    wn_psi: float | None = None
-    v_max_xy: float | None = None
-    v_max_psi: float | None = None
-    a_max_xy: float | None = None
-    a_max_psi: float | None = None
+    wn_xy: float = 0.199                     # Translational natural frequency [rad/s]
+    wn_psi: float = 0.201                    # Heading natural frequency [rad/s]
+    v_max_xy: float = 0.80                   # Maximum translational speed [m/s]
+    v_max_psi: float = math.radians(4.0)     # Maximum yaw rate [rad/s] (4.0 deg/s)
+    a_max_xy: float = 0.0474                 # Maximum translational acceleration [m/s^2]
+    a_max_psi: float = math.radians(0.465)   # Maximum yaw acceleration [rad/s^2] (0.465 deg/s^2)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -266,7 +266,7 @@ class ReferenceModelConfig:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ReferenceModelConfig":
         valid_names = {f.name for f in fields(cls)}
-        d = {k: v for k, v in data.items() if k in valid_names}
+        d = {k: v for k, v in data.items() if k in valid_names and v is not None}
         return cls(**d)
 
 

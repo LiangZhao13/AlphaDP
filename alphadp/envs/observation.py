@@ -6,7 +6,8 @@ import numpy as np
 
 from alphadp.physics.math_utils import ssa
 
-BIAS_OBS_SCALE = np.array([2e5, 2e5, 5e6], dtype=np.float64)
+ACCEL_OBS_SCALE = np.array([0.05, 0.05, 0.01], dtype=np.float64)
+BIAS_OBS_SCALE = ACCEL_OBS_SCALE  # Backward-compatible alias
 
 
 def build_observation(

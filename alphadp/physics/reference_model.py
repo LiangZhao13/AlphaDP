@@ -1,4 +1,4 @@
-"""Physics-based 3rd-order critically damped DP reference model (Fossen smooth filter)."""
+"""Model-free 3rd-order critically damped DP reference model (Fossen smooth filter)."""
 
 from __future__ import annotations
 
@@ -6,75 +6,45 @@ import numpy as np
 
 from alphadp.config import ReferenceModelConfig
 from alphadp.physics.math_utils import ssa
-from alphadp.physics.mss_vessels import MSSOSVVessel
-from alphadp.physics.thrusters import ThrusterSystem
 
 
 class DPReferenceModel:
     """Batched 3rd-order critically damped reference model with speed/accel saturation.
 
     Generates smooth, dynamically feasible trajectories `(eta_d, nu_d, nu_d_dot)`
-    from piecewise-constant operator setpoints `eta_sp`, using limits derived
-    directly from the vessel inertia `M`, damping `D`, and thruster wrench capacity
-    `tau_max` so all controllers (DRL, PID, MPC) track the exact same reference.
+    from piecewise-constant operator setpoints `eta_sp`, parameterized purely by
+    configurable engineering limits (natural frequencies, max velocities, and max
+    accelerations) with zero dependence on vessel hydrodynamic matrices (`M`, `D`)
+    or thruster allocation geometry.
     """
 
     def __init__(
         self,
-        vessel: MSSOSVVessel,
-        thrusters: ThrusterSystem,
         config: ReferenceModelConfig | None = None,
         num_envs: int = 1,
     ):
-        if not isinstance(vessel, MSSOSVVessel):
-            raise TypeError(f"Expected MSSOSVVessel, got {type(vessel).__name__}.")
-        if not isinstance(thrusters, ThrusterSystem):
-            raise TypeError(f"Expected ThrusterSystem, got {type(thrusters).__name__}.")
         self.config = config if config is not None else ReferenceModelConfig()
         self.num_envs = int(num_envs)
         cfg = self.config
 
-        u_max = np.maximum(thrusters.k_diag * (thrusters.n_max ** 2), 1e-6)
-        tau_max = np.maximum(np.sum(np.abs(thrusters.T_thr) * u_max[None, :], axis=1), 1.0)
-        m_diag = np.maximum(np.diag(np.asarray(vessel.M, dtype=np.float64)), 1e-6)
-        d_diag = np.maximum(np.diag(np.asarray(vessel.D, dtype=np.float64)), 1e-6)
-        a_cap = tau_max / m_diag
+        self.wn_xy = float(cfg.wn_xy)
+        self.wn_psi = float(cfg.wn_psi)
+        self.v_max_xy = float(cfg.v_max_xy)
+        self.v_max_psi = float(cfg.v_max_psi)
+        self.a_max_xy = float(cfg.a_max_xy)
+        self.a_max_psi = float(cfg.a_max_psi)
 
-        self.tau_max = tau_max
-        self.a_max_xy = (
-            float(cfg.a_max_xy)
-            if cfg.a_max_xy is not None
-            else float(cfg.accel_budget_xy * min(a_cap[0], a_cap[1]))
-        )
-        self.a_max_psi = (
-            float(cfg.a_max_psi)
-            if cfg.a_max_psi is not None
-            else float(cfg.accel_budget_psi * a_cap[2])
-        )
+        for name, val in (
+            ("wn_xy", self.wn_xy),
+            ("wn_psi", self.wn_psi),
+            ("v_max_xy", self.v_max_xy),
+            ("v_max_psi", self.v_max_psi),
+            ("a_max_xy", self.a_max_xy),
+            ("a_max_psi", self.a_max_psi),
+        ):
+            if not np.isfinite(val) or val <= 0.0:
+                raise ValueError(f"ReferenceModelConfig.{name} must be finite and > 0, got {val}.")
 
-        v_drag_xy = float(cfg.vel_budget * min(tau_max[0] / d_diag[0], tau_max[1] / d_diag[1]))
-        v_drag_psi = float(cfg.vel_budget * (tau_max[2] / d_diag[2]))
-        self.v_max_xy = (
-            float(cfg.v_max_xy)
-            if cfg.v_max_xy is not None
-            else float(min(cfg.max_dp_speed_mps, v_drag_xy))
-        )
-        self.v_max_psi = (
-            float(cfg.v_max_psi)
-            if cfg.v_max_psi is not None
-            else float(min(np.deg2rad(cfg.max_dp_yaw_rate_degps), v_drag_psi))
-        )
-
-        self.wn_xy = (
-            float(cfg.wn_xy)
-            if cfg.wn_xy is not None
-            else float(np.clip(np.sqrt(self.a_max_xy / 1.2), 0.12, 0.22))
-        )
-        self.wn_psi = (
-            float(cfg.wn_psi)
-            if cfg.wn_psi is not None
-            else float(np.clip(np.sqrt(self.a_max_psi / 0.20), 0.12, 0.22))
-        )
         self.wn = np.array([self.wn_xy, self.wn_xy, self.wn_psi], dtype=np.float64)
 
         self.eta_d = np.zeros((self.num_envs, 3), dtype=np.float64)

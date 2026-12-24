@@ -1,4 +1,4 @@
-"""Tests for the physics-based 3rd-order DPReferenceModel."""
+"""Tests for the model-free 3rd-order DPReferenceModel."""
 
 from __future__ import annotations
 
@@ -7,16 +7,22 @@ import numpy as np
 import alphadp
 
 
-def test_reference_model_physics_limits_and_zero_overshoot():
-    vessel = alphadp.MSSOSVVessel()
-    thr = alphadp.ThrusterSystem()
-    rm = alphadp.DPReferenceModel(vessel, thr, num_envs=1)
+def test_reference_model_engineering_defaults_and_zero_overshoot():
+    rm = alphadp.DPReferenceModel(num_envs=1)
 
-    assert 0.12 <= rm.wn_xy <= 0.22
-    assert 0.12 <= rm.wn_psi <= 0.22
-    assert rm.v_max_xy == 0.80
+    assert abs(rm.wn_xy - 0.199) < 1e-9
+    assert abs(rm.wn_psi - 0.201) < 1e-9
+    assert abs(rm.v_max_xy - 0.80) < 1e-9
     assert abs(np.rad2deg(rm.v_max_psi) - 4.0) < 1e-6
-    assert 0.04 <= rm.a_max_xy <= 0.06
+    assert abs(rm.a_max_xy - 0.0474) < 1e-9
+    assert abs(np.rad2deg(rm.a_max_psi) - 0.465) < 1e-6
+
+    # Legacy checkpoints with None overrides cleanly fall back to engineering defaults
+    legacy_cfg = alphadp.ReferenceModelConfig.from_dict(
+        {"enabled": True, "wn_xy": None, "accel_budget_xy": 0.6, "v_max_xy": 0.90}
+    )
+    assert abs(legacy_cfg.wn_xy - 0.199) < 1e-9
+    assert abs(legacy_cfg.v_max_xy - 0.90) < 1e-9
 
     # Small setpoint: zero overshoot, smooth vel/acc
     rm.reset(eta_init=np.zeros(3))
@@ -52,9 +58,7 @@ def test_reference_model_physics_limits_and_zero_overshoot():
 
 
 def test_reference_model_disabled_passthrough():
-    vessel = alphadp.MSSOSVVessel()
-    thr = alphadp.ThrusterSystem()
-    rm = alphadp.DPReferenceModel(vessel, thr, config=alphadp.ReferenceModelConfig(enabled=False), num_envs=2)
+    rm = alphadp.DPReferenceModel(config=alphadp.ReferenceModelConfig(enabled=False), num_envs=2)
     rm.reset(eta_init=np.zeros((2, 3)))
     sp = np.array([[5.0, -3.0, 0.4], [1.0, 2.0, -0.2]])
     eta_d, nu_d, nu_dd = rm.step(sp, 0.1)
@@ -83,9 +87,7 @@ def test_evaluate_logs_smooth_reference_and_setpoint():
 
 
 def test_nu_d_dot_rotational_derivative_and_saturation_consistency():
-    vessel = alphadp.MSSOSVVessel()
-    thr = alphadp.ThrusterSystem()
-    rm = alphadp.DPReferenceModel(vessel, thr, num_envs=1)
+    rm = alphadp.DPReferenceModel(num_envs=1)
     rm.reset(eta_init=np.zeros(3))
     sp = np.array([10.0, 6.0, np.deg2rad(30.0)])
     dt = 0.01
@@ -117,9 +119,7 @@ def test_nu_d_dot_rotational_derivative_and_saturation_consistency():
 
 def test_nu_d_in_body_basis_alignment():
     # Expert example: ref heading=0 deg, vessel heading=30 deg, both moving 0.5 m/s North
-    vessel = alphadp.MSSOSVVessel()
-    thr = alphadp.ThrusterSystem()
-    rm = alphadp.DPReferenceModel(vessel, thr, num_envs=1)
+    rm = alphadp.DPReferenceModel(num_envs=1)
     rm.reset(eta_init=np.array([0.0, 0.0, 0.0]), vel_init=np.array([0.5, 0.0, 0.0]))
     psi_vessel = np.deg2rad(30.0)
     nu_vessel = np.array([0.5 * np.cos(psi_vessel), -0.5 * np.sin(psi_vessel), 0.0])
