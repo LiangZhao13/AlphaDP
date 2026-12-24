@@ -572,7 +572,7 @@ def plot_disturbances(
         tot = df[f"tau_env_true_{suffix}"] / scale
         ax.plot(t, w, color="#1F77B4", linewidth=2.1, label="Wind")
         ax.plot(t, wv, color="#2CA02C", linewidth=2.1, label="Wave drift")
-        ax.plot(t, cu, color="#FF7F0E", linewidth=2.1, label=r"Current ($D\nu_c$)")
+        ax.plot(t, cu, color="#FF7F0E", linewidth=2.1, label=r"Current ($\tau_{c,\mathrm{eq}}$)")
         ax.plot(t, tot, color="#D62728", linestyle="--", linewidth=2.2, label="Total load")
         ax.set_ylabel(ylabel, color="black")
         ax.tick_params(axis="both", colors="black")

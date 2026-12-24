@@ -23,7 +23,9 @@ def build_observation(
 ) -> np.ndarray:
     """Construct body-frame DP observation vector (23-dim default with ref vel & EKF bias).
 
-    Works identically for single state `(3,)` and batched states `(N, 3)`.
+    `nu_ref` (when supplied) is expressed in the vessel's current body frame
+    `R(psi_est)^T @ eta_d_dot`, matching `nu_est`. Works identically for single
+    state `(3,)` and batched states `(N, 3)`.
     """
     e_n = eta_ref[..., 0] - eta_est[..., 0]
     e_e = eta_ref[..., 1] - eta_est[..., 1]

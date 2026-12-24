@@ -19,7 +19,11 @@ def compute_dp_reward(
     include_progress: bool = True,
     nu_ref: np.ndarray | None = None,
 ):
-    """Negative-cost + progress + joint-hold DP reward per control step (0.5 s)."""
+    """Negative-cost + progress + joint-hold DP reward per control step (0.5 s).
+
+    When provided, `nu_ref` must be expressed in the vessel's current body frame
+    `R(psi)^T @ eta_d_dot`, matching `nu`, so `nu - nu_ref` is basis-consistent.
+    """
     c = config if config is not None else RewardConfig()
 
     nu_err = nu if nu_ref is None else (nu - nu_ref)

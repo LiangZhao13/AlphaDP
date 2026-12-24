@@ -204,3 +204,17 @@ def test_ekf_wave_filtering_and_bias_tracking():
     final_true = float(np.mean(bias_y_true[-100:]))
     assert final_est > 0.0 and final_true > 0.0
     assert abs(final_est - final_true) / final_true < 0.35, f"Bias mismatch: est={final_est:.0f}, true={final_true:.0f}"
+
+
+def test_exact_nonlinear_equivalent_current_load():
+    v = sim_vessel = DPSimulator(EnvConfig(), num_envs=1, seed=0).vessel
+    eta = np.array([0.0, 0.0, 0.25])
+    nu = np.array([0.7, -0.4, 0.03])
+    tau = np.array([1.5e5, -8e4, 2e6])
+    cur = np.array([0.35, -0.25, 0.0])
+    tau_c_nl = v.equivalent_current_load(eta, nu, tau, cur)
+    tau_c_lin = v.current_drag_force(cur)
+    tau_c_expected = v.M @ (v.acceleration(eta, nu, tau, cur) - v.acceleration(eta, nu, tau, np.zeros(3)))
+    assert np.allclose(tau_c_nl, tau_c_expected, atol=1e-9)
+    assert not np.allclose(tau_c_nl, tau_c_lin, rtol=1e-2)
+

@@ -132,8 +132,29 @@ class MSSOSVVessel:
         return self._M_inv_D
 
     def current_drag_force(self, nu_current: np.ndarray) -> np.ndarray:
-        """Equivalent linearized body-frame current drag force `D @ nu_c` for diagnostics."""
+        """Linearized body-frame current drag approximation `D @ nu_c`."""
         return np.asarray(nu_current, dtype=np.float64) @ self._D.T
+
+    def equivalent_current_load(
+        self,
+        eta: np.ndarray,
+        nu: np.ndarray,
+        tau: np.ndarray,
+        current: np.ndarray,
+    ) -> np.ndarray:
+        """Exact nonlinear equivalent body-frame current load `M @ (f(..., nu_c) - f(..., 0))`."""
+        eta_a = np.asarray(eta, dtype=np.float64)
+        nu_a = np.asarray(nu, dtype=np.float64)
+        tau_a = np.asarray(tau, dtype=np.float64)
+        cur_a = np.asarray(current, dtype=np.float64)
+        is_1d = nu_a.ndim == 1
+        if is_1d:
+            a_with = self.acceleration(eta_a, nu_a, tau_a, cur_a)
+            a_no = self.acceleration(eta_a, nu_a, tau_a, np.zeros_like(cur_a))
+            return (a_with - a_no) @ self._M.T
+        a_with = self.acceleration_batch(eta_a, nu_a, tau_a, cur_a)
+        a_no = self.acceleration_batch(eta_a, nu_a, tau_a, np.zeros_like(cur_a))
+        return (a_with - a_no) @ self._M.T
 
     def _coriolis_vec(self, p11: float, p22: float, p23: float, nu: np.ndarray) -> np.ndarray:
         """Compute `C(P, nu) @ nu` for shape `(..., 3)`."""

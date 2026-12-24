@@ -20,8 +20,8 @@ class PIDDPController(BaseDPController):
         Kd = diag(max(2 * zeta_i * wn_i * M_ii - D_ii, 0.25 * 2 * zeta_i * wn_i * M_ii))
         Ki = diag(ki_scale * Kp_ii * wn_i)
 
-    Control law (body frame):
-        tau_d = R(psi)^T * (Kp * e_ned + Ki * z_int) - Kd * nu_est - b_body_est
+    Control law (body frame, with `nu_ref`/`nu_ref_dot` in current vessel body frame):
+        tau_d = R(psi)^T * (Kp * e_ned + Ki * z_int) - Kd * (nu_est - nu_ref) + M * nu_ref_dot + D * nu_ref - b_body_est
     """
 
     def __init__(

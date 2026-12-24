@@ -110,7 +110,8 @@ class VecDPEnv:
             n_init[has_init_motion] = self.rng.uniform(-0.3, 0.3, size=(k, self.act_dim)) * self.sim.thrusters.n_max
 
         self.sim.reset(idx, eta_init=eta_init, nu_init=nu_init, n_init=n_init, add_noise=True)
-        self.ref_model.reset(idx, eta_init=eta_init)
+        ref_init = eta_init if self.config.reference_model.enabled else self.eta_sp[idx]
+        self.ref_model.reset(idx, eta_init=ref_init)
         self.eta_ref[idx] = self.ref_model.eta_d[idx]
         self.prev_action[idx] = 0.0
         self.steps[idx] = 0
@@ -127,7 +128,7 @@ class VecDPEnv:
             n_max=self.sim.thrusters.n_max,
             bias_body_est=bias_est,
             include_bias=self.config.include_bias_in_obs,
-            nu_ref=self.ref_model.nu_d,
+            nu_ref=self.ref_model.nu_d_in_body(eta_est[:, 2]),
             include_ref_vel=self.config.include_ref_vel_in_obs,
         )
 
@@ -164,7 +165,7 @@ class VecDPEnv:
 
         self.steps += 1
         self.eta_ref = self.ref_model.eta_d.copy()
-        nu_d_curr = self.ref_model.nu_d
+        nu_d_curr = self.ref_model.nu_d_in_body(self.sim.eta[:, 2])
         d_curr = np.linalg.norm(self.eta_ref[:, :2] - self.sim.eta[:, :2], axis=-1)
         theta_curr = np.abs(ssa(self.eta_ref[:, 2] - self.sim.eta[:, 2]))
 

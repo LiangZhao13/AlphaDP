@@ -129,6 +129,9 @@ class DPSimulator:
         tau_total = tau_thr + tau_wind + tau_wave2
 
         # 3. Semi-implicit Euler vessel dynamics integration (exact baseline order)
+        if return_diagnostics:
+            eta_pre = self.eta.copy()
+            nu_pre = self.nu.copy()
         nu_dot = self.vessel.acceleration_batch(self.eta, self.nu, tau_total, nu_current)
         self.nu = self.nu + self.dt * nu_dot
 
@@ -152,9 +155,14 @@ class DPSimulator:
         if not return_diagnostics:
             return action_clipped, None
 
-        # True equivalent environmental load in body frame: wind + wave2 + D * nu_current
-        tau_curr_eq = self.vessel.current_drag_force(nu_current)
+        # Exact nonlinear equivalent current load from acceleration difference at pre-integration state
+        nu_dot_no_curr = self.vessel.acceleration_batch(
+            eta_pre, nu_pre, tau_total, np.zeros_like(nu_current)
+        )
+        tau_curr_eq = (nu_dot - nu_dot_no_curr) @ self.vessel.M.T
         tau_env_true_body = tau_wind + tau_wave2 + tau_curr_eq
+        # Equivalent lumped disturbance seen by the linearized EKF internal model (M * nu_dot + D * nu - tau_thr)
+        tau_ekf_lumped_body = nu_dot @ self.vessel.M.T + nu_pre @ self.vessel.D.T - tau_thr
 
         diag = {
             "eta_true": self.eta.copy(),
@@ -174,6 +182,7 @@ class DPSimulator:
             "tau_wave2": tau_wave2.copy(),
             "tau_curr_eq": tau_curr_eq.copy(),
             "tau_env_true_body": tau_env_true_body.copy(),
+            "tau_ekf_lumped_body": tau_ekf_lumped_body.copy(),
             "nu_current": nu_current.copy(),
             "wind_speed": self.disturbances.wind_speed_inst.copy(),
             "wind_dir_deg": np.rad2deg(self.disturbances.wind_dir_inst),

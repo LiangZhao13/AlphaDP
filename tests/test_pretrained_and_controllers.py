@@ -70,8 +70,14 @@ def test_pid_and_mpc_evaluate_on_default_vessel(tmp_path: Path):
     )
     assert res_pid.metrics["max_end_pos_err_m"] < 2.0
     assert res_mpc.metrics["max_end_pos_err_m"] < 2.0
+    assert mpc.solve_count > 0 and mpc.solve_fail_count == 0
     assert (tmp_path / "pid_fc" / "tracking_and_thrusters.png").exists()
     assert (tmp_path / "mpc_fc" / "tracking_and_thrusters.png").exists()
+
+    # Changing dt automatically rebuilds MPC QP matrices
+    h_before = mpc._H.copy()
+    mpc.compute_action(np.zeros(3), np.zeros(3), np.array([1.0, 0.0, 0.0]), np.zeros(4), dt=1.0)
+    assert mpc.dt == 1.0 and not np.allclose(mpc._H, h_before)
 
     _, saved_cmp = alphadp.plot_controller_comparison(
         {"PID": res_pid, "MPC": res_mpc},

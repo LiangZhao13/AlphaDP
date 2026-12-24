@@ -33,10 +33,11 @@ def test_evaluate_four_corner_and_point_to_point(tmp_path: Path):
     # Check key signal columns exist
     for col in (
         "x_true_m", "x_meas_m", "x_ekf_m", "u_ekf_mps", "bias_ekf_x_N",
-        "tau_wind_x_N", "tau_wave2_y_N", "tau_curr_eq_x_N",
+        "tau_wind_x_N", "tau_wave2_y_N", "tau_curr_eq_x_N", "tau_ekf_lumped_x_N",
         "n_actual_1_rpm", "n_command_4_rpm", "thrust_4_N",
     ):
         assert col in fc.signals.columns
+    assert "ekf_lumped_dist_rmse_kN" in fc.metrics
     assert "n_actual_5_rpm" not in fc.signals.columns
 
     # Point-to-point test with rough disturbance override
@@ -56,3 +57,29 @@ def test_evaluate_four_corner_and_point_to_point(tmp_path: Path):
     assert len(p2p.signals) == 80
     assert (p2p_dir / "signals.csv").exists()
     assert "settling_time_s" in p2p.metrics
+    assert p2p.metrics["settling_status"] in ("settled", "insufficient_hold_time", "not_settled")
+    assert "settling_hold_time_s" in p2p.metrics
+
+
+def test_settling_time_hold_criterion():
+    import numpy as np
+    from alphadp.evaluation.evaluator import _compute_settling_time
+
+    t = np.linspace(0.1, 80.0, 800)
+    yaw_ok = np.zeros_like(t)
+
+    # Enters tolerance at 75.8s -> only 4.2s hold (< 10s) => insufficient_hold_time
+    pos_short = np.where(t >= 75.8, 0.2, 1.0)
+    t_s, status, hold = _compute_settling_time(t, pos_short, yaw_ok, min_hold_time_s=10.0)
+    assert t_s is None and status == "insufficient_hold_time" and 4.1 <= hold <= 4.3
+
+    # Enters tolerance at 60.0s -> 20.0s hold (>= 10s) => settled
+    pos_ok = np.where(t >= 60.0, 0.2, 1.0)
+    t_s, status, hold = _compute_settling_time(t, pos_ok, yaw_ok, min_hold_time_s=10.0)
+    assert t_s is not None and abs(t_s - 60.0) < 0.2 and status == "settled" and hold >= 19.9
+
+    # Never stays inside at end => not_settled
+    pos_fail = np.where(t >= 79.0, 0.8, 0.2)
+    t_s, status, hold = _compute_settling_time(t, pos_fail, yaw_ok, min_hold_time_s=10.0)
+    assert t_s is None and status == "not_settled" and hold == 0.0
+

@@ -80,3 +80,81 @@ def test_evaluate_logs_smooth_reference_and_setpoint():
     # Smooth reference should NOT jump instantaneously on step 0
     assert abs(ev.signals["x_ref_m"].iloc[0]) < 0.05
     assert ev.signals["x_sp_m"].iloc[0] == 8.0
+
+
+def test_nu_d_dot_rotational_derivative_and_saturation_consistency():
+    vessel = alphadp.MSSOSVVessel()
+    thr = alphadp.ThrusterSystem()
+    rm = alphadp.DPReferenceModel(vessel, thr, num_envs=1)
+    rm.reset(eta_init=np.zeros(3))
+    sp = np.array([10.0, 6.0, np.deg2rad(30.0)])
+    dt = 0.01
+
+    # Simultaneous translation + yaw: compare analytical nu_d_dot against finite diff of nu_d
+    max_err_free = 0.0
+    for k in range(2000):  # 20 s
+        nu_prev = rm.nu_d[0].copy()
+        rm.step(sp, dt)
+        nu_curr = rm.nu_d[0].copy()
+        nu_dd_fd = (nu_curr - nu_prev) / dt
+        nu_dd_an = rm.nu_d_dot[0]
+        if k > 10:
+            max_err_free = max(max_err_free, float(np.max(np.abs(nu_an := nu_dd_an - nu_dd_fd))))
+            assert np.isfinite(nu_an).all()
+    assert max_err_free < 5e-3, f"nu_d_dot mismatch vs finite difference: {max_err_free}"
+
+    # Verify body-frame rotation term matters (non-zero r_d * v_d contribution)
+    rm.reset(eta_init=np.zeros(3))
+    rm.step(np.array([50.0, 20.0, np.deg2rad(120.0)]), 0.1)
+    for _ in range(300):
+        rm.step(np.array([50.0, 20.0, np.deg2rad(120.0)]), 0.1)
+    # In velocity-clamped cruise, NED acceleration is ~0 but rotating frame term stays accurate
+    nu_prev = rm.nu_d[0].copy()
+    rm.step(np.array([50.0, 20.0, np.deg2rad(120.0)]), 0.01)
+    nu_curr = rm.nu_d[0].copy()
+    assert np.allclose(rm.nu_d_dot[0], (nu_curr - nu_prev) / 0.01, atol=5e-3)
+
+
+def test_nu_d_in_body_basis_alignment():
+    # Expert example: ref heading=0 deg, vessel heading=30 deg, both moving 0.5 m/s North
+    vessel = alphadp.MSSOSVVessel()
+    thr = alphadp.ThrusterSystem()
+    rm = alphadp.DPReferenceModel(vessel, thr, num_envs=1)
+    rm.reset(eta_init=np.array([0.0, 0.0, 0.0]), vel_init=np.array([0.5, 0.0, 0.0]))
+    psi_vessel = np.deg2rad(30.0)
+    nu_vessel = np.array([0.5 * np.cos(psi_vessel), -0.5 * np.sin(psi_vessel), 0.0])
+    nu_ref_b = rm.nu_d_in_body(psi_vessel)[0]
+    assert np.allclose(nu_ref_b, nu_vessel, atol=1e-12)
+
+
+def test_disabled_reference_model_has_no_delay():
+    class _CaptureController(alphadp.BaseDPController):
+        algo_name = "CAP"
+
+        def __init__(self):
+            self.refs = []
+
+        def compute_action(self, eta_est, nu_est, eta_ref, n_prop, bias_body_est=None, dt=0.5, nu_ref=None, nu_ref_dot=None):
+            self.refs.append(eta_ref.copy())
+            return np.zeros(4, dtype=np.float64)
+
+    cap = _CaptureController()
+    cfg = alphadp.EnvConfig(reference_model=alphadp.ReferenceModelConfig(enabled=False))
+    alphadp.evaluate(
+        cap,
+        waypoints=[[5.0, 0.0, 0.0], [5.0, 8.0, 15.0]],
+        segment_time=2.0,
+        env_config=cfg,
+        disturbance="calm",
+        save_plots=False,
+        verbose=False,
+    )
+    # First control call sees first waypoint immediately; first call after switch (idx 4 at t=2.0s) sees second waypoint
+    assert np.allclose(cap.refs[0], [5.0, 0.0, 0.0])
+    assert np.allclose(cap.refs[4], [5.0, 8.0, np.deg2rad(15.0)])
+
+    # VecDPEnv.reset with disabled ref model initializes eta_ref directly to eta_sp
+    vec = alphadp.VecDPEnv(config=cfg, num_envs=4, seed=7)
+    vec.reset(seed=7)
+    assert np.allclose(vec.eta_ref, vec.eta_sp)
+

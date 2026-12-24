@@ -27,7 +27,12 @@ class BaseDPController(ABC):
         nu_ref: np.ndarray | None = None,
         nu_ref_dot: np.ndarray | None = None,
     ) -> np.ndarray:
-        """Return normalized thruster action in `[-1, 1]` of shape `(m,)`."""
+        """Return normalized thruster action in `[-1, 1]` of shape `(m,)`.
+
+        When provided, `nu_ref` and `nu_ref_dot` are expressed in the vessel's
+        current body frame `R(psi_est)^T @ eta_d_dot` and its time derivative,
+        matching `nu_est`.
+        """
 
     def set_eval_mode(self) -> None:
         return None

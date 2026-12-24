@@ -110,10 +110,10 @@ class DPReferenceModel:
 
         self.eta_d_ddot[idx] = 0.0
 
-    def _rotate_to_body(self, vec_ned: np.ndarray) -> np.ndarray:
-        psi = self.eta_d[:, 2]
-        c = np.cos(psi)
-        s = np.sin(psi)
+    def _rotate_to_body(self, vec_ned: np.ndarray, psi: np.ndarray | float | None = None) -> np.ndarray:
+        psi_arr = self.eta_d[:, 2] if psi is None else np.asarray(psi, dtype=np.float64)
+        c = np.cos(psi_arr)
+        s = np.sin(psi_arr)
         return np.column_stack(
             [
                 c * vec_ned[:, 0] + s * vec_ned[:, 1],
@@ -124,13 +124,37 @@ class DPReferenceModel:
 
     @property
     def nu_d(self) -> np.ndarray:
-        """Desired body-frame velocity `[u_d, v_d, r_d]` of shape `(N, 3)`."""
+        """Desired velocity in reference heading frame `R(psi_d)^T @ eta_d_dot`, shape `(N, 3)`."""
         return self._rotate_to_body(self.eta_d_dot)
 
     @property
     def nu_d_dot(self) -> np.ndarray:
-        """Desired body-frame acceleration `[u_d_dot, v_d_dot, r_d_dot]` of shape `(N, 3)`."""
-        return self._rotate_to_body(self.eta_d_ddot)
+        """Desired acceleration in reference heading frame `R(psi_d)^T @ eta_d_ddot - S(r_d) @ nu_d`."""
+        nu = self.nu_d
+        acc = self._rotate_to_body(self.eta_d_ddot)
+        acc[:, 0] += nu[:, 2] * nu[:, 1]
+        acc[:, 1] -= nu[:, 2] * nu[:, 0]
+        return acc
+
+    def nu_d_in_body(self, psi: np.ndarray | float) -> np.ndarray:
+        """Project desired NED velocity into the vessel's current body frame `R(psi)^T @ eta_d_dot`."""
+        return self._rotate_to_body(self.eta_d_dot, psi=psi)
+
+    def nu_d_dot_in_body(
+        self,
+        psi: np.ndarray | float,
+        yaw_rate: np.ndarray | float | None = None,
+    ) -> np.ndarray:
+        """Compute time derivative of `nu_d_in_body` in the vessel's current body frame.
+
+        Returns `R(psi)^T @ eta_d_ddot - S(r) @ (R(psi)^T @ eta_d_dot)`.
+        """
+        nu_b = self.nu_d_in_body(psi)
+        acc_b = self._rotate_to_body(self.eta_d_ddot, psi=psi)
+        r = self.eta_d_dot[:, 2] if yaw_rate is None else np.asarray(yaw_rate, dtype=np.float64)
+        acc_b[:, 0] += r * nu_b[:, 1]
+        acc_b[:, 1] -= r * nu_b[:, 0]
+        return acc_b
 
     def step(self, eta_sp: np.ndarray, dt: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Advance the 3rd-order reference model by `dt` toward setpoint `eta_sp`."""
@@ -147,6 +171,7 @@ class DPReferenceModel:
 
         dt_f = float(dt)
         wn = self.wn
+        vel_prev = self.eta_d_dot
 
         err = sp - self.eta_d
         err[:, 2] = ssa(err[:, 2])
@@ -163,7 +188,7 @@ class DPReferenceModel:
 
         jerk = (
             (wn[None, :] ** 3) * err_eff
-            - (3.0 * wn[None, :] ** 2) * self.eta_d_dot
+            - (3.0 * wn[None, :] ** 2) * vel_prev
             - (3.0 * wn[None, :]) * self.eta_d_ddot
         )
 
@@ -174,17 +199,20 @@ class DPReferenceModel:
         acc[:, 1] *= scale_a
         acc[:, 2] = np.clip(acc[:, 2], -self.a_max_psi, self.a_max_psi)
 
-        vel = self.eta_d_dot + dt_f * acc
+        vel = vel_prev + dt_f * acc
         v_xy = np.hypot(vel[:, 0], vel[:, 1])
         scale_v = np.where(v_xy > self.v_max_xy, self.v_max_xy / np.maximum(v_xy, 1e-12), 1.0)
         vel[:, 0] *= scale_v
         vel[:, 1] *= scale_v
         vel[:, 2] = np.clip(vel[:, 2], -self.v_max_psi, self.v_max_psi)
 
+        # Keep stored NED acceleration consistent with discrete velocity after saturation
+        acc_eff = (vel - vel_prev) / max(dt_f, 1e-12)
+
         eta = self.eta_d + dt_f * vel
         eta[:, 2] = ssa(eta[:, 2])
 
         self.eta_d = eta
         self.eta_d_dot = vel
-        self.eta_d_ddot = acc
+        self.eta_d_ddot = acc_eff
         return self.eta_d.copy(), self.nu_d, self.nu_d_dot

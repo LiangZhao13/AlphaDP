@@ -57,6 +57,8 @@ class PPOAgent(BaseDPAlgorithm):
         self.target_kl = target_kl
         self.update_epochs = int(update_epochs)
         self.minibatch_size = int(minibatch_size)
+        if self.minibatch_size < 2:
+            raise ValueError(f"minibatch_size must be >= 2, got {self.minibatch_size}.")
         self.rew_scale = float(rew_scale)
         self._actor_bb_spec = backbone if actor_backbone is None else actor_backbone
         self._critic_bb_spec = backbone if critic_backbone is None else critic_backbone
@@ -115,20 +117,24 @@ class PPOAgent(BaseDPAlgorithm):
         b_ret: torch.Tensor,
     ) -> dict[str, float]:
         batch_size = b_obs.shape[0]
+        if batch_size < 2:
+            raise ValueError(f"PPO update requires batch_size >= 2, got {batch_size}.")
         mb_size = min(self.minibatch_size, batch_size)
+        min_remainder = min(16, mb_size)
         b_inds = np.arange(batch_size)
 
         self.model.train()
         last_pg = 0.0
         last_vf = 0.0
         last_kl = 0.0
+        n_updates = 0
 
         for _ in range(self.update_epochs):
             np.random.shuffle(b_inds)
             stop_early = False
             for start in range(0, batch_size, mb_size):
                 mb_inds = b_inds[start : start + mb_size]
-                if len(mb_inds) < 16:
+                if start > 0 and len(mb_inds) < min_remainder:
                     continue
 
                 _, newlogprob, entropy, newvalue = self.model.get_action_and_value(
@@ -141,7 +147,7 @@ class PPOAgent(BaseDPAlgorithm):
                     approx_kl = ((ratio - 1.0) - logratio).mean().item()
 
                 mb_adv = b_adv[mb_inds]
-                mb_adv = (mb_adv - mb_adv.mean()) / (mb_adv.std() + 1e-8)
+                mb_adv = (mb_adv - mb_adv.mean()) / (mb_adv.std(unbiased=False) + 1e-8)
 
                 pg_loss1 = -mb_adv * ratio
                 pg_loss2 = -mb_adv * torch.clamp(ratio, 1.0 - self.clip_coef, 1.0 + self.clip_coef)
@@ -162,6 +168,7 @@ class PPOAgent(BaseDPAlgorithm):
                 last_pg = float(pg_loss.item())
                 last_vf = float(v_loss.item())
                 last_kl = float(approx_kl)
+                n_updates += 1
 
                 if self.target_kl is not None and approx_kl > self.target_kl:
                     stop_early = True
@@ -169,7 +176,12 @@ class PPOAgent(BaseDPAlgorithm):
             if stop_early:
                 break
 
-        return {"actor_loss": last_pg, "critic_loss": last_vf, "approx_kl": last_kl}
+        return {
+            "actor_loss": last_pg,
+            "critic_loss": last_vf,
+            "approx_kl": last_kl,
+            "n_updates": float(n_updates),
+        }
 
     def set_eval_mode(self) -> None:
         self.model.eval()

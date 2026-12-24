@@ -100,18 +100,31 @@ def train(
     is_gpu = agent.device.type == "cuda"
 
     # Resolve defaults based on algorithm family & hardware
+    rollout_len = int(rollout_steps)
+    if rollout_len < 1:
+        raise ValueError(f"rollout_steps must be >= 1, got {rollout_len}.")
     if agent.is_on_policy:
         n_envs = int(num_envs if num_envs is not None else (64 if is_gpu else 16))
+        if n_envs < 1:
+            raise ValueError(f"num_envs must be >= 1, got {n_envs}.")
+        if n_envs * rollout_len < 2:
+            raise ValueError(
+                f"On-policy training requires num_envs * rollout_steps >= 2, got {n_envs} * {rollout_len} = {n_envs * rollout_len}."
+            )
         tot_steps = int(total_steps if total_steps is not None else (2_000_000 if is_gpu else 245_760))
-        eval_every = int(eval_every_steps if eval_every_steps is not None else max(n_envs * rollout_steps, tot_steps // 8))
-        log_every = int(log_every_steps if log_every_steps is not None else n_envs * rollout_steps)
+        eval_every = int(eval_every_steps if eval_every_steps is not None else max(n_envs * rollout_len, tot_steps // 8))
+        log_every = int(log_every_steps if log_every_steps is not None else n_envs * rollout_len)
         grad_ratio = 1.0
     else:
         n_envs = int(num_envs if num_envs is not None else 8)
+        if n_envs < 1:
+            raise ValueError(f"num_envs must be >= 1, got {n_envs}.")
         tot_steps = int(total_steps if total_steps is not None else (200_000 if is_gpu else 60_000))
         eval_every = int(eval_every_steps if eval_every_steps is not None else max(2_000, tot_steps // 10))
         log_every = int(log_every_steps if log_every_steps is not None else max(500, tot_steps // 40))
         grad_ratio = float(gradient_steps_per_step if gradient_steps_per_step is not None else (0.5 if is_gpu else 0.25))
+        if grad_ratio <= 0.0:
+            raise ValueError(f"gradient_steps_per_step must be > 0, got {grad_ratio}.")
 
     # Default benchmark sea-state during evaluation
     if eval_disturbance is None:
@@ -161,11 +174,13 @@ def train(
     best_eval_reward = -np.inf
     best_step = 0
     best_metrics: dict[str, Any] = {}
+    last_eval_step = 0
+    last_metrics: dict[str, Any] = {}
     global_step = 0
     t_start = time.time()
 
     def _run_eval_and_save(step_now: int, mean_train_rew: float) -> None:
-        nonlocal best_eval_reward, best_step, best_metrics
+        nonlocal best_eval_reward, best_step, best_metrics, last_eval_step, last_metrics
         ev = evaluate(
             model=agent,
             mode="four_corner",
@@ -182,12 +197,21 @@ def train(
         m = ev.metrics
         is_best = m["eval_reward"] > best_eval_reward
         elapsed = time.time() - t_start
+        last_eval_step = int(step_now)
+        last_metrics = dict(m)
+
+        new_best_rew = float(max(best_eval_reward, m["eval_reward"]))
+        new_best_step = int(step_now) if is_best else int(best_step)
+        new_best_metrics = dict(m) if is_best else dict(best_metrics)
 
         meta = {
             **meta_base,
             "global_step": int(step_now),
-            "eval_metrics": m,
-            "best_eval_reward": float(max(best_eval_reward, m["eval_reward"])),
+            "last_eval_step": int(last_eval_step),
+            "eval_metrics": last_metrics,
+            "best_step": int(new_best_step),
+            "best_eval_reward": new_best_rew,
+            "best_eval_metrics": new_best_metrics,
         }
         agent.save(last_model_path, metadata=meta)
 
@@ -345,6 +369,7 @@ def train(
 
             next_log_step = log_every
             next_eval_step = eval_every
+            grad_credit = 0.0
             last_losses: dict[str, float] = {"actor_loss": float("nan"), "critic_loss": float("nan")}
 
             while global_step < tot_steps:
@@ -372,10 +397,13 @@ def train(
                 global_step += n_envs
 
                 if len(buffer) >= max(learning_starts, batch_size):
-                    agent.set_train_mode()
-                    n_grad = max(1, int(grad_ratio * n_envs))
-                    for _ in range(n_grad):
-                        last_losses = agent.update(buffer)
+                    grad_credit += grad_ratio * n_envs
+                    n_grad = int(grad_credit)
+                    if n_grad > 0:
+                        grad_credit -= n_grad
+                        agent.set_train_mode()
+                        for _ in range(n_grad):
+                            last_losses = agent.update(buffer)
 
                 if global_step >= next_log_step or global_step >= tot_steps:
                     mean_tr = float(np.mean(ep_returns)) if len(ep_returns) > 0 else float("nan")
@@ -405,8 +433,11 @@ def train(
             metadata={
                 **meta_base,
                 "global_step": int(global_step),
+                "last_eval_step": int(last_eval_step),
+                "eval_metrics": last_metrics,
+                "best_step": int(best_step),
                 "best_eval_reward": float(best_eval_reward),
-                "eval_metrics": best_metrics,
+                "best_eval_metrics": best_metrics,
             },
         )
         tdf = pd.DataFrame(train_records)

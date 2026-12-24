@@ -45,18 +45,27 @@ def _compute_settling_time(
     yaw_err_deg: np.ndarray,
     pos_tol: float = 0.5,
     yaw_tol_deg: float = 2.0,
-) -> float | None:
+    min_hold_time_s: float = 10.0,
+) -> tuple[float | None, str, float]:
+    """Compute settling time requiring continuous hold inside tolerance until the end.
+
+    Returns `(settling_time_s, status, hold_duration_s)` where `status` is one of:
+      - `"settled"`: remained inside tolerance continuously for >= `min_hold_time_s`.
+      - `"insufficient_hold_time"`: inside tolerance at the end, but for < `min_hold_time_s`.
+      - `"not_settled"`: outside tolerance at the end of the evaluation window.
+    """
     inside = (pos_err <= pos_tol) & (yaw_err_deg <= yaw_tol_deg)
-    if not np.any(inside):
-        return None
-    # Earliest index from which the vessel remains inside tolerance until the end
+    if not np.any(inside) or not bool(inside[-1]):
+        return None, "not_settled", 0.0
     outside_idx = np.where(~inside)[0]
     if len(outside_idx) == 0:
-        return float(time_s[0])
-    last_outside = int(outside_idx[-1])
-    if last_outside >= len(time_s) - 1:
-        return None
-    return float(time_s[last_outside + 1])
+        t_enter = float(time_s[0])
+    else:
+        t_enter = float(time_s[int(outside_idx[-1]) + 1])
+    hold_s = float(time_s[-1] - t_enter)
+    if hold_s + 1e-9 < float(min_hold_time_s):
+        return None, "insufficient_hold_time", hold_s
+    return t_enter, "settled", hold_s
 
 
 def evaluate(
@@ -70,6 +79,7 @@ def evaluate(
     disturbance: DisturbanceConfig | str | None = None,
     ekf_config: EKFConfig | None = None,
     reward_fn: Callable[[RewardContext], Any] | RewardBuilder | None = None,
+    min_hold_time_s: float = 10.0,
     save_dir: str | Path | None = None,
     seed: int = 42,
     save_plots: bool = True,
@@ -137,7 +147,7 @@ def evaluate(
         mode_key = "point_to_point"
         tgt = [10.0, 8.0, 30.0] if target is None else list(target)
         wp_deg = np.asarray([tgt], dtype=np.float64)
-        seg_time_s = float(80.0 if segment_time is None else segment_time)
+        seg_time_s = float(120.0 if segment_time is None else segment_time)
     else:
         raise ValueError(f"Unsupported mode '{mode}'. Choose 'four_corner' or 'point_to_point'.")
 
@@ -157,30 +167,36 @@ def evaluate(
     sim = DPSimulator(cfg, num_envs=1, seed=seed)
     sim.reset(eta_init=init_eta[None, :], add_noise=True)
     ref_model = DPReferenceModel(sim.vessel, sim.thrusters, config=cfg.reference_model, num_envs=1)
-    ref_model.reset(eta_init=init_eta[None, :])
+    ref_init = init_eta if cfg.reference_model.enabled else targets[0]
+    ref_model.reset(eta_init=ref_init[None, :])
     if is_classical:
         agent.reset()
 
     prev_action = np.zeros(cfg.act_dim, dtype=np.float64)
     action_np = np.zeros(cfg.act_dim, dtype=np.float64)
     ctrl_eta_start = init_eta.copy()
-    ctrl_eta_d_start = init_eta.copy()
+    ctrl_eta_d_start = ref_init.copy()
     ctrl_prev_action = prev_action.copy()
 
     agent.set_eval_mode()
     rows: list[dict[str, float | int]] = []
     eval_reward = 0.0
     n_max = sim.thrusters.n_max
+    ref_enabled = bool(cfg.reference_model.enabled)
 
     for step in range(total_steps):
         segment = step // segment_steps
         eta_sp = targets[segment]
 
+        # When reference model is disabled, update eta_d immediately before control to avoid 1-period delay
+        if not ref_enabled:
+            ref_model.step(eta_sp[None, :], dt)
+
         if step % action_repeat == 0:
             eta_est, nu_est, bias_est = sim.get_feedback()
             eta_d = ref_model.eta_d[0].copy()
-            nu_d = ref_model.nu_d[0]
-            nu_d_dot = ref_model.nu_d_dot[0]
+            nu_d_body = ref_model.nu_d_in_body(eta_est[0, 2])[0]
+            nu_d_dot_body = ref_model.nu_d_dot_in_body(eta_est[0, 2], nu_est[0, 2])[0]
             if is_classical:
                 action_raw = agent.compute_action(
                     eta_est=eta_est[0],
@@ -189,8 +205,8 @@ def evaluate(
                     n_prop=sim.n_prop[0],
                     bias_body_est=bias_est[0],
                     dt=cfg.control_dt,
-                    nu_ref=nu_d,
-                    nu_ref_dot=nu_d_dot,
+                    nu_ref=nu_d_body,
+                    nu_ref_dot=nu_d_dot_body,
                 )
             else:
                 obs = build_observation(
@@ -202,7 +218,7 @@ def evaluate(
                     n_max=n_max,
                     bias_body_est=bias_est[0],
                     include_bias=cfg.include_bias_in_obs,
-                    nu_ref=nu_d,
+                    nu_ref=nu_d_body,
                     include_ref_vel=cfg.include_ref_vel_in_obs,
                 )
                 action_raw = agent.select_action(obs, deterministic=True)
@@ -211,7 +227,8 @@ def evaluate(
             ctrl_eta_d_start = eta_d.copy()
             ctrl_prev_action = prev_action.copy()
 
-        ref_model.step(eta_sp[None, :], dt)
+        if ref_enabled:
+            ref_model.step(eta_sp[None, :], dt)
         eta_d_curr = ref_model.eta_d[0].copy()
         nu_d_curr = ref_model.nu_d[0]
 
@@ -235,11 +252,13 @@ def evaluate(
         tau_wave2 = diag["tau_wave2"][0]
         tau_curr = diag["tau_curr_eq"][0]
         tau_env = diag["tau_env_true_body"][0]
+        tau_lumped = diag["tau_ekf_lumped_body"][0]
 
         if not np.all(np.isfinite(np.r_[eta_t, nu_t, n_act])):
             raise FloatingPointError(f"Non-finite vessel state encountered at step {step}.")
 
         if (step + 1) % action_repeat == 0:
+            nu_d_body_true = ref_model.nu_d_in_body(eta_t[2])[0]
             if active_reward_fn is None:
                 d_prev = float(np.linalg.norm(ctrl_eta_d_start[:2] - ctrl_eta_start[:2]))
                 theta_prev = float(abs(ssa(ctrl_eta_d_start[2] - ctrl_eta_start[2])))
@@ -256,7 +275,7 @@ def evaluate(
                         prev_action=ctrl_prev_action,
                         config=cfg.reward,
                         include_progress=True,
-                        nu_ref=nu_d_curr,
+                        nu_ref=nu_d_body_true,
                     )
                 )
             else:
@@ -270,7 +289,7 @@ def evaluate(
                     n_prop=n_act,
                     n_max=n_max,
                     tau_thr=tau_thr,
-                    nu_ref=nu_d_curr,
+                    nu_ref=nu_d_body_true,
                     eta_ref_prev=ctrl_eta_d_start,
                 )
                 eval_reward += float(np.asarray(active_reward_fn(ctx), dtype=np.float64))
@@ -356,6 +375,9 @@ def evaluate(
             "tau_env_true_x_N": tau_env[0],
             "tau_env_true_y_N": tau_env[1],
             "tau_env_true_n_Nm": tau_env[2],
+            "tau_ekf_lumped_x_N": tau_lumped[0],
+            "tau_ekf_lumped_y_N": tau_lumped[1],
+            "tau_ekf_lumped_n_Nm": tau_lumped[2],
             # Sea state signals
             "wind_speed_mps": float(diag["wind_speed"][0]),
             "wind_dir_deg": float(diag["wind_dir_deg"][0]),
@@ -403,6 +425,10 @@ def evaluate(
         df["bias_ekf_x_N"] - df["tau_env_true_x_N"],
         df["bias_ekf_y_N"] - df["tau_env_true_y_N"],
     ) / 1e3
+    lumped_force_err = np.hypot(
+        df["bias_ekf_x_N"] - df["tau_ekf_lumped_x_N"],
+        df["bias_ekf_y_N"] - df["tau_ekf_lumped_y_N"],
+    ) / 1e3
     rpm_util = np.mean(
         [np.abs(df[f"n_actual_{j + 1}_rpm"]) / n_max[j] for j in range(cfg.act_dim)], axis=0
     )
@@ -421,6 +447,7 @@ def evaluate(
         "ekf_yaw_rmse_deg": float(np.sqrt(np.mean(ekf_yaw_err**2))),
         "ekf_vel_rmse_mps": float(np.sqrt(np.mean(ekf_vel_err**2))),
         "ekf_bias_force_rmse_kN": float(np.sqrt(np.mean(bias_force_err**2))),
+        "ekf_lumped_dist_rmse_kN": float(np.sqrt(np.mean(lumped_force_err**2))),
         "mean_thruster_util_pct": float(100.0 * np.mean(rpm_util)),
     }
 
@@ -432,11 +459,15 @@ def evaluate(
         )
         metrics["seg5_max_pos_drift_m"] = float(seg5_drift.max())
     if mode_key == "point_to_point":
-        metrics["settling_time_s"] = _compute_settling_time(
+        t_settle, settle_status, hold_s = _compute_settling_time(
             df["time_s"].to_numpy(),
             df["sp_pos_err_true_m"].to_numpy(),
             df["sp_yaw_err_true_deg"].to_numpy(),
+            min_hold_time_s=min_hold_time_s,
         )
+        metrics["settling_time_s"] = t_settle
+        metrics["settling_status"] = settle_status
+        metrics["settling_hold_time_s"] = hold_s
 
     # Formatted text report
     lines = [
@@ -451,15 +482,20 @@ def evaluate(
         "",
         "Key Metrics:",
         f"  Eval Reward           : {metrics['eval_reward']:.2f}",
-        f"  Mean Pos / Yaw Error  : {metrics['mean_pos_err_m']:.3f} m / {metrics['mean_yaw_err_deg']:.3f} deg",
-        f"  Max End Pos / Yaw Err : {metrics['max_end_pos_err_m']:.3f} m / {metrics['max_end_yaw_err_deg']:.3f} deg",
+        f"  Mean Tracking Err(ref): {metrics['mean_pos_err_m']:.3f} m / {metrics['mean_yaw_err_deg']:.3f} deg",
+        f"  Max End Setpoint Err  : {metrics['max_end_pos_err_m']:.3f} m / {metrics['max_end_yaw_err_deg']:.3f} deg",
+        f"  Final Setpoint Err    : {metrics['final_pos_err_m']:.3f} m / {metrics['final_yaw_err_deg']:.3f} deg",
         f"  EKF Pos RMSE (vs Raw) : {metrics['ekf_pos_rmse_m']:.3f} m (raw {metrics['raw_pos_rmse_m']:.3f} m)",
         f"  EKF Yaw RMSE (vs Raw) : {metrics['ekf_yaw_rmse_deg']:.3f} deg (raw {metrics['raw_yaw_rmse_deg']:.3f} deg)",
-        f"  EKF Vel / Bias RMSE   : {metrics['ekf_vel_rmse_mps']:.4f} m/s / {metrics['ekf_bias_force_rmse_kN']:.1f} kN",
+        f"  EKF Vel RMSE          : {metrics['ekf_vel_rmse_mps']:.4f} m/s",
+        f"  EKF Bias RMSE(Env/Lmp): {metrics['ekf_bias_force_rmse_kN']:.1f} kN / {metrics['ekf_lumped_dist_rmse_kN']:.1f} kN",
         f"  Mean Thruster Util.   : {metrics['mean_thruster_util_pct']:.1f} %",
     ]
     if "settling_time_s" in metrics:
-        lines.append(f"  Settling Time (0.5m/2°): {metrics['settling_time_s']}")
+        lines.append(
+            f"  Settling (0.5m/2°,>={min_hold_time_s:.0f}s): {metrics['settling_time_s']} "
+            f"[{metrics['settling_status']}, hold={metrics['settling_hold_time_s']:.1f} s]"
+        )
     if "seg5_max_pos_drift_m" in metrics:
         lines.append(f"  Seg-5 Max Pos Drift   : {metrics['seg5_max_pos_drift_m']:.3f} m")
     lines.append("")
