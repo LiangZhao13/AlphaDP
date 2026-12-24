@@ -16,12 +16,11 @@ import torch
 from alphadp.algorithms import BaseDPAlgorithm, create_agent
 from alphadp.algorithms.ppo import PPOAgent
 from alphadp.algorithms.replay_buffer import ReplayBuffer
-from alphadp.config import DisturbanceConfig, EnvConfig, VesselConfig
+from alphadp.config import DisturbanceConfig, EnvConfig
 from alphadp.envs.reward import RewardBuilder, RewardContext
 from alphadp.envs.vec_dp_env import VecDPEnv
 from alphadp.evaluation.evaluator import evaluate
 from alphadp.evaluation.plotting import plot_training_curves
-from alphadp.physics.vessel import BaseVessel
 
 
 @dataclass
@@ -61,7 +60,6 @@ def train(
     algo_kwargs: dict[str, Any] | None = None,
     backbone: Any = None,
     backbone_kwargs: dict[str, Any] | None = None,
-    vessel: BaseVessel | None = None,
     device: str | torch.device = "auto",
     show_plot: bool = False,
     verbose: bool = True,
@@ -72,8 +70,6 @@ def train(
     are saved in real time to `save_dir` (even if interrupted via Ctrl+C).
     """
     cfg = EnvConfig.from_dict(env_config.to_dict()) if env_config is not None else EnvConfig()
-    if vessel is not None and isinstance(getattr(vessel, "config", None), VesselConfig):
-        cfg.vessel = VesselConfig.from_dict(vessel.config.to_dict())
 
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -157,7 +153,7 @@ def train(
         }
     _save_json(config_json_path, meta_base)
 
-    env = VecDPEnv(config=cfg, num_envs=n_envs, seed=seed, reward_fn=reward_fn, vessel=vessel)
+    env = VecDPEnv(config=cfg, num_envs=n_envs, seed=seed, reward_fn=reward_fn)
     ep_returns: deque[float] = deque(maxlen=100)
     train_records: list[dict[str, Any]] = []
     eval_records: list[dict[str, Any]] = []
@@ -177,7 +173,6 @@ def train(
             disturbance=eval_dist,
             ekf_config=cfg.ekf,
             reward_fn=reward_fn,
-            vessel=vessel,
             save_dir=None,
             seed=seed,
             save_plots=False,

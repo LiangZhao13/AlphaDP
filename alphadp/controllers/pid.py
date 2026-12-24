@@ -6,23 +6,10 @@ from typing import Sequence
 
 import numpy as np
 
-from alphadp.config import ThrusterConfig, VesselConfig
 from alphadp.controllers.allocation import ThrustAllocator
 from alphadp.controllers.base import BaseDPController
 from alphadp.physics.math_utils import ssa
 from alphadp.physics.mss_vessels import MSSOSVVessel
-from alphadp.physics.thrusters import ThrusterSystem
-from alphadp.physics.vessel import BaseVessel
-
-
-def _resolve_vessel_matrices(vessel: BaseVessel | VesselConfig | None) -> tuple[np.ndarray, np.ndarray]:
-    if vessel is None:
-        model: BaseVessel = MSSOSVVessel()
-    elif isinstance(vessel, VesselConfig):
-        model = MSSOSVVessel(vessel)
-    else:
-        model = vessel
-    return np.asarray(model.M, dtype=np.float64), np.asarray(model.D, dtype=np.float64)
 
 
 class PIDDPController(BaseDPController):
@@ -39,8 +26,6 @@ class PIDDPController(BaseDPController):
 
     def __init__(
         self,
-        vessel: BaseVessel | VesselConfig | None = None,
-        thrusters: ThrusterConfig | ThrusterSystem | None = None,
         wn: Sequence[float] = (0.26, 0.26, 0.26),
         zeta: Sequence[float] = (0.95, 0.95, 1.00),
         ki_scale: float = 0.25,
@@ -52,8 +37,10 @@ class PIDDPController(BaseDPController):
         name: str = "PID",
     ):
         self.algo_name = str(name)
-        self.M, self.D = _resolve_vessel_matrices(vessel)
-        self.allocator = ThrustAllocator(thrusters)
+        vessel = MSSOSVVessel()
+        self.M = vessel.M.copy()
+        self.D = vessel.D.copy()
+        self.allocator = ThrustAllocator()
         self.use_ekf_bias_ff = bool(use_ekf_bias_ff)
         self.int_limit_frac = float(int_limit_frac)
 

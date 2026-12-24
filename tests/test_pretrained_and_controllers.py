@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 import alphadp
 
@@ -31,27 +32,18 @@ def test_list_and_load_all_pretrained():
         assert isinstance(meta, dict)
 
 
-def test_thrust_allocator_handles_4_and_6_thrusters():
-    # Default allocator is the 4-thruster MSS OSV layout
+def test_thrust_allocator_for_mss_osv():
+    # Allocator is locked to the fixed 4-thruster MSS OSV layout
     alloc4 = alphadp.ThrustAllocator()
-    a4, u4 = alloc4.allocate(np.array([8e4, 1.2e5, 1.5e6]))
+    tau_d = np.array([8e4, 1.2e5, 1.5e6])
+    a4, u4 = alloc4.allocate(tau_d)
     assert a4.shape == (4,) and u4.shape == (4,)
     assert np.all(np.abs(a4) <= 1.0 + 1e-6)
+    tau_rec = alloc4.T_thr @ u4
+    assert np.allclose(tau_rec, tau_d, rtol=0.05, atol=1e3)
 
-    # Custom 6-thruster configuration still works cleanly
-    thr6 = alphadp.ThrusterConfig(
-        types=("T", "T", "T", "T", "M", "M"),
-        l_x=(30.0, 22.0, -22.0, -30.0, -38.1, -38.1),
-        l_y=(0.0, 0.0, 0.0, 0.0, 8.0, -8.0),
-        k_thr=(3.2, 3.2, 3.2, 3.2, 31.2, 31.2),
-        n_max=(250.0, 250.0, 250.0, 250.0, 160.0, 160.0),
-    )
-    alloc6 = alphadp.ThrustAllocator(thr6)
-    a6, u6 = alloc6.allocate(np.array([1e5, 8e4, 2e6]))
-    assert a6.shape == (6,) and u6.shape == (6,)
-    assert np.all(np.abs(a6) <= 1.0 + 1e-6)
-    tau_rec = alloc6.T_thr @ u6
-    assert np.allclose(tau_rec, np.array([1e5, 8e4, 2e6]), rtol=0.05, atol=1e3)
+    with pytest.raises(TypeError):
+        alphadp.ThrustAllocator(object())  # type: ignore[arg-type]
 
 
 def test_pid_and_mpc_evaluate_on_default_vessel(tmp_path: Path):

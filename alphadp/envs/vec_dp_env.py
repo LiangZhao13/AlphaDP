@@ -12,7 +12,6 @@ from alphadp.envs.reward import RewardBuilder, RewardContext, compute_dp_reward
 from alphadp.physics.math_utils import ssa
 from alphadp.physics.reference_model import DPReferenceModel
 from alphadp.physics.simulator import DPSimulator
-from alphadp.physics.vessel import BaseVessel
 
 
 class VecDPEnv:
@@ -28,19 +27,17 @@ class VecDPEnv:
         num_envs: int = 16,
         seed: int = 42,
         reward_fn: Callable[[RewardContext], np.ndarray] | RewardBuilder | None = None,
-        vessel: BaseVessel | None = None,
     ):
         self.config = config if config is not None else EnvConfig()
         self.num_envs = int(num_envs)
         self.reward_fn = reward_fn
-        self.vessel = vessel
         self.max_steps = int(self.config.max_control_steps)
         self.action_repeat = int(self.config.action_repeat)
         self.obs_dim = self.config.obs_dim
         self.act_dim = self.config.act_dim
         self.rng = np.random.default_rng(seed)
 
-        self.sim = DPSimulator(self.config, num_envs=self.num_envs, seed=seed, vessel=vessel)
+        self.sim = DPSimulator(self.config, num_envs=self.num_envs, seed=seed)
         self.ref_model = DPReferenceModel(
             self.sim.vessel, self.sim.thrusters, config=self.config.reference_model, num_envs=self.num_envs
         )

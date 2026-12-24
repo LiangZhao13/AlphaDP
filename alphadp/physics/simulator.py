@@ -10,11 +10,10 @@ from alphadp.physics.ekf import MarineDPEKF
 from alphadp.physics.math_utils import ssa
 from alphadp.physics.mss_vessels import MSSOSVVessel
 from alphadp.physics.thrusters import ThrusterSystem
-from alphadp.physics.vessel import BaseVessel
 
 
 class DPSimulator:
-    """High-fidelity batched DP simulator with the 82.8 m nonlinear MSS OSV as default.
+    """High-fidelity batched DP simulator for the fixed 82.8 m nonlinear MSS OSV.
 
     When `config.disturbance.enabled=False` and `config.ekf.enabled=False`, the
     semi-implicit Euler integration matches the scalar MSS OSV reference dynamics
@@ -26,19 +25,15 @@ class DPSimulator:
         config: EnvConfig | None = None,
         num_envs: int = 1,
         seed: int = 42,
-        vessel: BaseVessel | None = None,
     ):
         self.config = config if config is not None else EnvConfig()
         self.num_envs = int(num_envs)
         self.dt = float(self.config.dt)
         self.rng = np.random.default_rng(seed)
 
-        self.vessel: BaseVessel = vessel if vessel is not None else MSSOSVVessel(self.config.vessel)
-        vessel_cfg = getattr(self.vessel, "config", None)
-        dist_vessel_cfg = vessel_cfg if vessel_cfg is not None else self.config.vessel
-        self.thrusters = ThrusterSystem(self.config.thrusters)
+        self.vessel = MSSOSVVessel()
+        self.thrusters = ThrusterSystem()
         self.disturbances = EnvironmentalDisturbanceModel(
-            vessel_config=dist_vessel_cfg,
             config=self.config.disturbance,
             num_envs=self.num_envs,
             seed=seed + 1000,

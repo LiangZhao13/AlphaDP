@@ -1,16 +1,15 @@
-"""Bounded weighted least-squares thrust allocator for arbitrary thruster layouts."""
+"""Bounded weighted least-squares thrust allocator for the 4-thruster MSS OSV."""
 
 from __future__ import annotations
 
 import numpy as np
 from scipy.optimize import lsq_linear
 
-from alphadp.config import ThrusterConfig
 from alphadp.physics.thrusters import ThrusterSystem
 
 
 class ThrustAllocator:
-    """Allocate desired 3-DOF body wrench `[X, Y, N]` to `m` quadratic thrusters.
+    """Allocate desired 3-DOF body wrench `[X, Y, N]` to the 4 MSS OSV thrusters.
 
     Solves the box-constrained weighted least-squares problem:
 
@@ -22,15 +21,8 @@ class ThrustAllocator:
         a_i = sign(u_i) * sqrt(|u_i| / k_i) / n_max_i  in [-1, 1]
     """
 
-    def __init__(
-        self,
-        thrusters: ThrusterConfig | ThrusterSystem | None = None,
-        reg: float = 1e-4,
-    ):
-        if isinstance(thrusters, ThrusterSystem):
-            self.system = thrusters
-        else:
-            self.system = ThrusterSystem(thrusters if thrusters is not None else ThrusterConfig())
+    def __init__(self, reg: float = 1e-4) -> None:
+        self.system = ThrusterSystem()
 
         self.m: int = self.system.m
         self.T_thr: np.ndarray = self.system.T_thr.copy()

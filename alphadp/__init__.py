@@ -31,8 +31,6 @@ from alphadp.config import (
     EnvConfig,
     ReferenceModelConfig,
     RewardConfig,
-    ThrusterConfig,
-    VesselConfig,
 )
 from alphadp.controllers import (
     BaseDPController,
@@ -65,15 +63,12 @@ from alphadp.evaluation import (
     plot_trajectory,
 )
 from alphadp.physics import (
-    BaseVessel,
     DPReferenceModel,
     DPSimulator,
     EnvironmentalDisturbanceModel,
     MSSOSVVessel,
     MarineDPEKF,
     ThrusterSystem,
-    mss_osv_env_config,
-    mss_osv_thruster_config,
 )
 from alphadp.pretrained_zoo import get_pretrained_info, list_pretrained, load_pretrained
 from alphadp.training import TrainResult, train
@@ -135,18 +130,13 @@ __all__ = [
     "list_reward_terms",
     # Configurations
     "EnvConfig",
-    "VesselConfig",
-    "ThrusterConfig",
     "DisturbanceConfig",
     "EKFConfig",
     "ReferenceModelConfig",
     "RewardConfig",
     "DEFAULT_FOUR_CORNER_WAYPOINTS",
-    # Vessels, Environments & Physics
-    "BaseVessel",
+    # Fixed vessel, Environments & Physics
     "MSSOSVVessel",
-    "mss_osv_thruster_config",
-    "mss_osv_env_config",
     "DPReferenceModel",
     "ThrusterSystem",
     "EnvironmentalDisturbanceModel",

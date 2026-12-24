@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from alphadp.config import ThrusterConfig
+from alphadp.config import MSS_OSV_THRUSTER_SPEC, _ThrusterSpec
 
 
 def compute_thruster_config_matrix(alpha_types, l_x, l_y) -> np.ndarray:
@@ -28,19 +28,25 @@ def compute_thruster_config_matrix(alpha_types, l_x, l_y) -> np.ndarray:
 
 
 class ThrusterSystem:
-    """Actuator model with quadratic thrust f = K * |n| * n and first-order lag T_n."""
+    """Fixed 4-thruster MSS OSV actuator model with quadratic thrust and first-order lag."""
 
-    def __init__(self, config: ThrusterConfig | None = None):
-        self.config = config if config is not None else ThrusterConfig()
-        self.m: int = self.config.num_thrusters
-        self.n_max: np.ndarray = np.asarray(self.config.n_max, dtype=np.float64)
-        self.k_diag: np.ndarray = np.asarray(self.config.k_thr, dtype=np.float64)
+    def __init__(self) -> None:
+        self._config: _ThrusterSpec = MSS_OSV_THRUSTER_SPEC
+        self.m: int = self._config.num_thrusters
+        self.n_max: np.ndarray = np.asarray(self._config.n_max, dtype=np.float64)
+        self.k_diag: np.ndarray = np.asarray(self._config.k_thr, dtype=np.float64)
         self.K_thr: np.ndarray = np.diag(self.k_diag)
-        self.t_n: float = float(self.config.t_n)
+        self.t_n: float = float(self._config.t_n)
         self.T_thr: np.ndarray = compute_thruster_config_matrix(
-            self.config.types, self.config.l_x, self.config.l_y
+            self._config.types, self._config.l_x, self._config.l_y
         )
         self.T_K: np.ndarray = self.T_thr @ self.K_thr
+        for arr in (self.n_max, self.k_diag, self.K_thr, self.T_thr, self.T_K):
+            arr.setflags(write=False)
+
+    @property
+    def config(self) -> _ThrusterSpec:
+        return self._config
 
     def action_to_rpm(self, action: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Map normalized action in [-1, 1] to commanded RPM."""

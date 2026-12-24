@@ -10,11 +10,10 @@ from gymnasium import spaces
 from gymnasium.vector import VectorEnv
 from gymnasium.vector.utils import batch_space
 
-from alphadp.config import DisturbanceConfig, EKFConfig, EnvConfig, ThrusterConfig, VesselConfig
+from alphadp.config import DisturbanceConfig, EKFConfig, EnvConfig
 from alphadp.envs.dp_env import DPEnv, _resolve_disturbance, _resolve_ekf
 from alphadp.envs.reward import RewardBuilder, RewardContext
 from alphadp.envs.vec_dp_env import VecDPEnv
-from alphadp.physics.vessel import BaseVessel
 
 GYM_ENV_ID = "AlphaDP-v0"
 
@@ -34,14 +33,10 @@ class GymVecDPEnv(VectorEnv):
         config: EnvConfig | None = None,
         reward_fn: Callable[[RewardContext], Any] | RewardBuilder | None = None,
         seed: int = 42,
-        vessel: BaseVessel | None = None,
     ):
         self.config = EnvConfig.from_dict(config.to_dict()) if config is not None else EnvConfig()
         self.reward_fn = reward_fn
-        self.vessel = vessel
-        self._vec = VecDPEnv(
-            config=self.config, num_envs=num_envs, seed=seed, reward_fn=reward_fn, vessel=vessel
-        )
+        self._vec = VecDPEnv(config=self.config, num_envs=num_envs, seed=seed, reward_fn=reward_fn)
 
         self.num_envs = int(num_envs)
         self.single_observation_space = spaces.Box(
@@ -80,8 +75,6 @@ def _build_env_config(
     env_config: EnvConfig | None = None,
     disturbance: DisturbanceConfig | str | None = "training_random",
     ekf: EKFConfig | bool | None = True,
-    vessel: BaseVessel | None = None,
-    thrusters: ThrusterConfig | None = None,
 ) -> EnvConfig:
     cfg = EnvConfig.from_dict(env_config.to_dict()) if env_config is not None else EnvConfig()
     if env_config is None or disturbance != "training_random":
@@ -92,10 +85,6 @@ def _build_env_config(
         ekf_cfg = _resolve_ekf(ekf)
         if ekf_cfg is not None:
             cfg.ekf = ekf_cfg
-    if thrusters is not None:
-        cfg.thrusters = ThrusterConfig.from_dict(thrusters.to_dict())
-    if vessel is not None and isinstance(getattr(vessel, "config", None), VesselConfig):
-        cfg.vessel = VesselConfig.from_dict(vessel.config.to_dict())
     return cfg
 
 
@@ -105,18 +94,10 @@ def make_env(
     reward_fn: Callable[[RewardContext], Any] | RewardBuilder | None = None,
     env_config: EnvConfig | None = None,
     seed: int = 42,
-    vessel: BaseVessel | None = None,
-    thrusters: ThrusterConfig | None = None,
 ) -> DPEnv:
     """Create a standard Gymnasium single-vessel AlphaDP environment."""
-    cfg = _build_env_config(
-        env_config=env_config,
-        disturbance=disturbance,
-        ekf=ekf,
-        vessel=vessel,
-        thrusters=thrusters,
-    )
-    return DPEnv(config=cfg, seed=seed, reward_fn=reward_fn, vessel=vessel)
+    cfg = _build_env_config(env_config=env_config, disturbance=disturbance, ekf=ekf)
+    return DPEnv(config=cfg, seed=seed, reward_fn=reward_fn)
 
 
 def make_vec_env(
@@ -126,20 +107,10 @@ def make_vec_env(
     reward_fn: Callable[[RewardContext], Any] | RewardBuilder | None = None,
     env_config: EnvConfig | None = None,
     seed: int = 42,
-    vessel: BaseVessel | None = None,
-    thrusters: ThrusterConfig | None = None,
 ) -> GymVecDPEnv:
     """Create a fast vectorized Gymnasium AlphaDP environment."""
-    cfg = _build_env_config(
-        env_config=env_config,
-        disturbance=disturbance,
-        ekf=ekf,
-        vessel=vessel,
-        thrusters=thrusters,
-    )
-    return GymVecDPEnv(
-        num_envs=num_envs, config=cfg, reward_fn=reward_fn, seed=seed, vessel=vessel
-    )
+    cfg = _build_env_config(env_config=env_config, disturbance=disturbance, ekf=ekf)
+    return GymVecDPEnv(num_envs=num_envs, config=cfg, reward_fn=reward_fn, seed=seed)
 
 
 def register_gym_envs() -> None:

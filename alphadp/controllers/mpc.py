@@ -5,13 +5,10 @@ from __future__ import annotations
 import numpy as np
 from scipy.optimize import minimize
 
-from alphadp.config import ThrusterConfig, VesselConfig
 from alphadp.controllers.allocation import ThrustAllocator
 from alphadp.controllers.base import BaseDPController
-from alphadp.controllers.pid import _resolve_vessel_matrices
 from alphadp.physics.math_utils import ssa
-from alphadp.physics.thrusters import ThrusterSystem
-from alphadp.physics.vessel import BaseVessel
+from alphadp.physics.mss_vessels import MSSOSVVessel
 
 
 class MPCDPController(BaseDPController):
@@ -25,8 +22,6 @@ class MPCDPController(BaseDPController):
 
     def __init__(
         self,
-        vessel: BaseVessel | VesselConfig | None = None,
-        thrusters: ThrusterConfig | ThrusterSystem | None = None,
         dt: float = 0.5,
         horizon: int = 30,
         control_horizon: int = 6,
@@ -44,10 +39,12 @@ class MPCDPController(BaseDPController):
         name: str = "MPC",
     ):
         self.algo_name = str(name)
-        self.M, self.D = _resolve_vessel_matrices(vessel)
-        self.M_inv = np.linalg.inv(self.M)
-        self.M_inv_D = self.M_inv @ self.D
-        self.allocator = ThrustAllocator(thrusters)
+        vessel = MSSOSVVessel()
+        self.M = vessel.M.copy()
+        self.D = vessel.D.copy()
+        self.M_inv = vessel.M_inv.copy()
+        self.M_inv_D = vessel.M_inv_D.copy()
+        self.allocator = ThrustAllocator()
         self.dt = float(dt)
         self.horizon = int(horizon)
         self.control_horizon = min(int(control_horizon), self.horizon)

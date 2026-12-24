@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from alphadp.config import DisturbanceConfig, VesselConfig
+from alphadp.config import DisturbanceConfig, MSS_OSV_VESSEL_SPEC
 from alphadp.physics.math_utils import ssa
 
 
@@ -21,12 +21,11 @@ class EnvironmentalDisturbanceModel:
 
     def __init__(
         self,
-        vessel_config: VesselConfig,
         config: DisturbanceConfig | None = None,
         num_envs: int = 1,
         seed: int = 42,
     ):
-        self.vessel = vessel_config
+        self.vessel = MSS_OSV_VESSEL_SPEC
         self.config = config if config is not None else DisturbanceConfig.moderate()
         self.num_envs = int(num_envs)
         self.rng = np.random.default_rng(seed)

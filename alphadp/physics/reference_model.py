@@ -6,8 +6,8 @@ import numpy as np
 
 from alphadp.config import ReferenceModelConfig
 from alphadp.physics.math_utils import ssa
+from alphadp.physics.mss_vessels import MSSOSVVessel
 from alphadp.physics.thrusters import ThrusterSystem
-from alphadp.physics.vessel import BaseVessel
 
 
 class DPReferenceModel:
@@ -21,11 +21,15 @@ class DPReferenceModel:
 
     def __init__(
         self,
-        vessel: BaseVessel,
+        vessel: MSSOSVVessel,
         thrusters: ThrusterSystem,
         config: ReferenceModelConfig | None = None,
         num_envs: int = 1,
     ):
+        if not isinstance(vessel, MSSOSVVessel):
+            raise TypeError(f"Expected MSSOSVVessel, got {type(vessel).__name__}.")
+        if not isinstance(thrusters, ThrusterSystem):
+            raise TypeError(f"Expected ThrusterSystem, got {type(thrusters).__name__}.")
         self.config = config if config is not None else ReferenceModelConfig()
         self.num_envs = int(num_envs)
         cfg = self.config

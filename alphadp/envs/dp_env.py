@@ -6,10 +6,9 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from alphadp.config import DisturbanceConfig, EKFConfig, EnvConfig, ThrusterConfig, VesselConfig
+from alphadp.config import DisturbanceConfig, EKFConfig, EnvConfig
 from alphadp.envs.vec_dp_env import VecDPEnv
 from alphadp.physics.math_utils import ssa
-from alphadp.physics.vessel import BaseVessel
 
 
 def _resolve_disturbance(disturbance: DisturbanceConfig | str | None) -> DisturbanceConfig | None:
@@ -51,8 +50,6 @@ class DPEnv(gym.Env):
         reward_fn=None,
         disturbance: DisturbanceConfig | str | None = None,
         ekf: EKFConfig | bool | None = None,
-        vessel: BaseVessel | None = None,
-        thrusters: ThrusterConfig | None = None,
     ):
         super().__init__()
         cfg = EnvConfig.from_dict(config.to_dict()) if config is not None else EnvConfig()
@@ -62,17 +59,10 @@ class DPEnv(gym.Env):
         ekf_cfg = _resolve_ekf(ekf)
         if ekf_cfg is not None:
             cfg.ekf = ekf_cfg
-        if thrusters is not None:
-            cfg.thrusters = ThrusterConfig.from_dict(thrusters.to_dict())
-        if vessel is not None and isinstance(getattr(vessel, "config", None), VesselConfig):
-            cfg.vessel = VesselConfig.from_dict(vessel.config.to_dict())
 
         self.config = cfg
         self.reward_fn = reward_fn
-        self.vessel = vessel
-        self._vec = VecDPEnv(
-            config=self.config, num_envs=1, seed=seed, reward_fn=reward_fn, vessel=vessel
-        )
+        self._vec = VecDPEnv(config=self.config, num_envs=1, seed=seed, reward_fn=reward_fn)
 
         self.observation_space = spaces.Box(
             low=-10.0, high=10.0, shape=(self.config.obs_dim,), dtype=np.float32

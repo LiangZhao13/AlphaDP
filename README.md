@@ -1,11 +1,11 @@
 # AlphaDP
 
-**AlphaDP** is a modular Python package for end-to-end Deep Reinforcement Learning (DRL) marine Dynamic Positioning (DP) control built around the nonlinear **82.8 m Fossen MSS Toolbox Offshore Supply Vessel** (`MSSOSVVessel`, 4 thrusters: 2 bow tunnel + 2 stern azimuth at ±60°) and a physics-based 3rd-order [`DPReferenceModel`](alphadp/physics/reference_model.py) (`obs_dim=23`, `act_dim=4`), benchmarked directly against classical **PID** and **MPC** baselines, with custom vessels, custom rewards, custom DRL algorithms, and custom neural network backbones.
+**AlphaDP** is a modular Python package for end-to-end Deep Reinforcement Learning (DRL) marine Dynamic Positioning (DP) control built around the nonlinear **82.8 m Fossen MSS Toolbox Offshore Supply Vessel** (`MSSOSVVessel`, 4 thrusters: 2 bow tunnel + 2 stern azimuth at ±60°) and a physics-based 3rd-order [`DPReferenceModel`](alphadp/physics/reference_model.py) (`obs_dim=23`, `act_dim=4`), benchmarked directly against classical **PID** and **MPC** baselines, with custom rewards, custom DRL algorithms, and custom neural network backbones.
 
 ## Key Features
 
-- **Nonlinear 82.8 m MSS Toolbox OSV Built-In (`MSSOSVVessel`)**:
-  - Sole built-in default vessel across the simulator, environments, EKF observer, controllers, and pretrained zoo.
+- **Fixed Nonlinear 82.8 m MSS Toolbox OSV Plant (`MSSOSVVessel`)**:
+  - Single fixed vessel physics model used uniformly across the simulator, environments, reference model, EKF observer, controllers, and pretrained zoo.
   - Parameters from Thor I. Fossen's MSS Toolbox (`osv.m` / `supply.mat`): `Lpp = 82.8 m`, `B = 19.2 m`, `T = 6.0 m`, `m = 6,362,208.5 kg`, `x_g = -5.386 m`.
   - Rigid-body + Capytaine zero-frequency added mass `A(ω=0)` shifted from CG to midships CO, nonlinear Coriolis-centripetal coupling `C_RB(ν)ν + C_A(ν_r)ν_r`, ITTC-1957 quadratic surge drag (`XuuITTC`), and 20-strip Hoerner cross-flow drag (`crossFlowDrag`, `Cd_2D = 0.80`).
   - **4-thruster layout**: 2 bow tunnel thrusters (`400 kN @ ±140 RPM`, `l_x = 37, 35 m`) + 2 stern azimuth thrusters fixed at `±60°` (`420 kN @ ±150 RPM`, `655 kN @ ±200 RPM`, `(-41.4, ±7.0) m`).
@@ -14,14 +14,10 @@
   - Used **uniformly across all controllers**: DRL receives normalized desired velocity `ν_d` inside the 23-dim observation (`[9:12]`) and tracks velocity error `ν - ν_d`, while PID and MPC track `(η_d, ν_d)` with body-frame feedforward `τ_ff = M ν̇_d + D ν_d`.
 - **Instant Pretrained Experience (`load_pretrained`)**: Five bundled converged pretrained DRL checkpoints (`PPO`, `TQC`, `DDPG`, `SAC`, `TD3`) trained directly on `MSSOSVVessel` + `DPReferenceModel` let you evaluate a nonlinear DP ship immediately without training first, alongside a clean train-from-scratch workflow.
 - **Classical DP Control Baselines (`alphadp/controllers/`)**: Includes a bounded weighted least-squares [`ThrustAllocator`](alphadp/controllers/allocation.py), Fossen MIMO pole-placement [`PIDDPController`](alphadp/controllers/pid.py) (`wn=(0.26, 0.26, 0.26)`) with EKF bias feedforward and anti-windup, and an offset-free condensed [`MPCDPController`](alphadp/controllers/mpc.py) with warm-started box-QP solving.
-- **3-Level Custom Vessel & Thruster Architecture**:
-  - **Level 1**: Modify hull dimensions, mass, hydrodynamic damping, and windage areas via `VesselConfig`.
-  - **Level 2**: Configure arbitrary thruster count, coordinates, limits, and fixed azimuth angles via `ThrusterConfig`.
-  - **Level 3**: Replace the entire vessel dynamics by subclassing `BaseVessel` and implementing `acceleration(eta, nu, tau, current)`.
 - **Environmental Disturbances & EKF Observer**: Realistic Wind (Blendermann-style aerodynamics + Gauss-Markov gusts), Waves (1st-order WF motion + 2nd-order drift), Ocean Current, and a 15-state Joseph-form EKF wave-filtering observer.
 - **Unified Multi-Algorithm DRL Suite**: One-line switching between `PPO`, `TD3`, `SAC`, `DDPG`, and `TQC`, plus real-time checkpoint and log saving.
 - **Custom Reward, DRL Algorithm & Neural Network Interfaces**: `RewardBuilder` / `reward_fn(ctx)`, Gymnasium `AlphaDP-v0` / `make_vec_env` / `@register_algorithm`, and `@register_backbone` (`mlp`, `residual`, `se_mlp`, `attention`).
-- **Publication-Quality Evaluation, Comparison & Animation**: `alphadp.evaluate(..., animate=True)` logs full `0.1 s` signals (`signals.csv`, `segment_summary.csv`, `summary.json`, `report.txt`), generates large pure-black Arial + LaTeX diagnostic plots (supporting arbitrary thruster layouts), saves trajectory GIF animations, and compares multiple controllers via `plot_controller_comparison(...)`.
+- **Publication-Quality Evaluation, Comparison & Animation**: `alphadp.evaluate(..., animate=True)` logs full `0.1 s` signals (`signals.csv`, `segment_summary.csv`, `summary.json`, `report.txt`), generates large pure-black Arial + LaTeX diagnostic plots, saves trajectory GIF animations, and compares multiple controllers via `plot_controller_comparison(...)`.
 
 ## Installation
 
@@ -85,28 +81,6 @@ On the **rough** point-to-point stress test (`[0, 0, 0°] → [10, 6, 30°]`, `8
 - **PPO (Pretrained)**: final error `0.223 m` / `0.724°`, settling time `75.8 s`.
 - **PID (Pole-Placement)**: final error `0.782 m` / `1.99°`, did not settle within `0.5 m / 2°`.
 - **MPC (Offset-Free QP)**: final error `0.801 m` / `2.23°`, did not settle within `0.5 m / 2°`.
-
-## Custom Vessels
-
-`MSSOSVVessel` is used automatically by default (`EnvConfig()`, `make_env()`, `DPSimulator()`). To customize vessel physics or thruster geometry:
-
-```python
-import alphadp
-
-# Level 1 & 2: tweak hull or thruster parameters
-env_cfg = alphadp.EnvConfig(
-    vessel=alphadp.VesselConfig(length=90.0, mass=7_200_000.0, cd_2d=0.85),
-    thrusters=alphadp.ThrusterConfig(n_max=(150.0, 150.0, 160.0, 210.0)),
-)
-env = alphadp.make_env(env_config=env_cfg)
-
-# Level 3: custom nonlinear vessel dynamics
-class MyVessel(alphadp.BaseVessel):
-    def acceleration(self, eta, nu, tau, current):
-        ...
-
-env_custom = alphadp.make_env(vessel=MyVessel())
-```
 
 ## Example Notebooks
 

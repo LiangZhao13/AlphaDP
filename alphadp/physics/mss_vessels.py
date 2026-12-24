@@ -10,16 +10,13 @@ References:
 
 from __future__ import annotations
 
-import math
-
 import numpy as np
 
-from alphadp.config import DisturbanceConfig, EKFConfig, EnvConfig, ThrusterConfig, VesselConfig
-from alphadp.physics.vessel import BaseVessel
+from alphadp.config import MSS_OSV_VESSEL_SPEC, _VesselSpec
 
 
-class MSSOSVVessel(BaseVessel):
-    """Nonlinear 3-DOF 82.8 m Offshore Supply Vessel (MSS Toolbox `osv.m` / `supply.mat`).
+class MSSOSVVessel:
+    """Fixed nonlinear 3-DOF 82.8 m Offshore Supply Vessel (MSS Toolbox `osv.m` / `supply.mat`).
 
     Dynamics in the body-fixed coordinate origin (CO, midships on design waterline):
 
@@ -32,22 +29,9 @@ class MSSOSVVessel(BaseVessel):
       - 20-strip Hoerner cross-flow drag (`crossFlowDrag`, `Cd_2D = 0.80` for `B/T = 3.2`).
     """
 
-    def __init__(
-        self,
-        config: VesselConfig | None = None,
-        t_126: tuple[float, float, float] | None = None,
-        cd_2d: float | None = None,
-        n_strips: int | None = None,
-    ):
-        cfg = VesselConfig.from_dict(config.to_dict()) if config is not None else VesselConfig()
-        if t_126 is not None:
-            cfg.t_126 = (float(t_126[0]), float(t_126[1]), float(t_126[2]))
-        if cd_2d is not None:
-            cfg.cd_2d = float(cd_2d)
-        if n_strips is not None:
-            cfg.n_strips = int(n_strips)
-
-        self.config = cfg
+    def __init__(self) -> None:
+        cfg = MSS_OSV_VESSEL_SPEC
+        self._config: _VesselSpec = cfg
         self.lpp = float(cfg.length)
         self.beam = float(cfg.beam)
         self.draft = float(cfg.draft)
@@ -58,29 +42,21 @@ class MSSOSVVessel(BaseVessel):
         self.cd_2d = float(cfg.cd_2d)
         self.n_strips = int(cfg.n_strips)
 
-        # Baseline MSS `supply.mat` scaling ratios (1.0 for default 82.8 m OSV)
-        m0 = 6_362_208.5
-        l0 = 82.8
-        m_ratio = self.mass / m0
-        l_ratio = self.lpp / l0
-        ml_ratio = m_ratio * l_ratio
-        ml2_ratio = m_ratio * (l_ratio * l_ratio)
-
         # Rigid-body inertia at CG (3-DOF: surge, sway, yaw) from supply.mat MRB[0,1,5]
         mrb_cg = np.array(
             [
-                [6.3622085e6 * m_ratio, 0.0, 0.0],
-                [0.0, 6.3622085e6 * m_ratio, 0.0],
-                [0.0, 0.0, 2.72614272e9 * ml2_ratio],
+                [6.3622085e6, 0.0, 0.0],
+                [0.0, 6.3622085e6, 0.0],
+                [0.0, 0.0, 2.72614272e9],
             ],
             dtype=np.float64,
         )
         # Zero-frequency added mass at CG from supply.mat A(w=0)[0,1,5], port-starboard symmetric
         ma_cg = np.array(
             [
-                [4.39143922e5 * m_ratio, 0.0, 0.0],
-                [0.0, 4.42190867e6 * m_ratio, 8.04994655e6 * ml_ratio],
-                [0.0, 8.04994655e6 * ml_ratio, 1.36113066e9 * ml2_ratio],
+                [4.39143922e5, 0.0, 0.0],
+                [0.0, 4.42190867e6, 8.04994655e6],
+                [0.0, 8.04994655e6, 1.36113066e9],
             ],
             dtype=np.float64,
         )
@@ -116,6 +92,10 @@ class MSSOSVVessel(BaseVessel):
         self._D = d_mat
         self._M_inv_D = self._M_inv @ self._D
 
+        # Mark fixed vessel matrices read-only
+        for arr in (self.MRB, self.MA, self._M, self._M_inv, self._D, self._M_inv_D):
+            arr.setflags(write=False)
+
         # Precompute strip midpoints & wetted surface area for vectorized cross-flow & ITTC drag
         dx = self.lpp / self.n_strips
         self._strip_dx = dx
@@ -130,6 +110,30 @@ class MSSOSVVessel(BaseVessel):
         self._ma11 = float(self.MA[0, 0])
         self._ma22 = float(self.MA[1, 1])
         self._ma23 = float(self.MA[1, 2])
+
+    @property
+    def config(self) -> _VesselSpec:
+        return self._config
+
+    @property
+    def M(self) -> np.ndarray:
+        return self._M
+
+    @property
+    def D(self) -> np.ndarray:
+        return self._D
+
+    @property
+    def M_inv(self) -> np.ndarray:
+        return self._M_inv
+
+    @property
+    def M_inv_D(self) -> np.ndarray:
+        return self._M_inv_D
+
+    def current_drag_force(self, nu_current: np.ndarray) -> np.ndarray:
+        """Equivalent linearized body-frame current drag force `D @ nu_c` for diagnostics."""
+        return np.asarray(nu_current, dtype=np.float64) @ self._D.T
 
     def _coriolis_vec(self, p11: float, p22: float, p23: float, nu: np.ndarray) -> np.ndarray:
         """Compute `C(P, nu) @ nu` for shape `(..., 3)`."""
@@ -205,61 +209,3 @@ class MSSOSVVessel(BaseVessel):
 
         rhs = tau_a + tau_cf - c_rb - c_a - d_force
         return rhs @ self._M_inv.T
-
-
-def mss_osv_thruster_config(alpha_fixed_deg: tuple[float, float] = (-60.0, 60.0)) -> ThrusterConfig:
-    """Return the 4-thruster configuration from MSS `osv.m` / `SIMosv.m`.
-
-    - Thrusters 1 & 2: Bow tunnel thrusters (`K_max = 400 kN`, `n_max = 140 RPM`, `l_x = 37, 35 m`)
-    - Thruster 3: Port stern azimuth fixed at `alpha_fixed_deg[0]` (`K_max = 420 kN`, `n_max = 150 RPM`, `(-41.4, 7.0) m`)
-    - Thruster 4: Starboard stern azimuth fixed at `alpha_fixed_deg[1]` (`K_max = 655 kN`, `n_max = 200 RPM`, `(-41.4, -7.0) m`)
-    """
-    k_max = (400e3, 400e3, 420e3, 655e3)
-    n_max = (140.0, 140.0, 150.0, 200.0)
-    k_thr = tuple(km / (nm * nm) for km, nm in zip(k_max, n_max))
-    a1 = math.radians(float(alpha_fixed_deg[0]))
-    a2 = math.radians(float(alpha_fixed_deg[1]))
-    return ThrusterConfig(
-        types=("T", "T", a1, a2),
-        l_x=(37.0, 35.0, -41.4, -41.4),
-        l_y=(0.0, 0.0, 7.0, -7.0),
-        k_thr=k_thr,
-        n_max=n_max,
-        t_n=1.0,
-    )
-
-
-def mss_osv_env_config(
-    disturbance: DisturbanceConfig | str = "training_random",
-    ekf: EKFConfig | bool = True,
-) -> EnvConfig:
-    """Build a ready-to-use `EnvConfig` for the 82.8 m nonlinear MSS OSV (`obs_dim=20, act_dim=4`)."""
-    vessel = MSSOSVVessel()
-    if isinstance(disturbance, str):
-        key = disturbance.strip().lower()
-        if key == "calm":
-            dist_cfg = DisturbanceConfig.calm()
-        elif key == "moderate":
-            dist_cfg = DisturbanceConfig.moderate()
-        elif key == "rough":
-            dist_cfg = DisturbanceConfig.rough()
-        elif key in ("training_random", "random", "default"):
-            dist_cfg = DisturbanceConfig.training_random()
-        else:
-            raise ValueError(
-                f"Unknown disturbance preset '{disturbance}'. Use calm/moderate/rough/training_random."
-            )
-    else:
-        dist_cfg = DisturbanceConfig.from_dict(disturbance.to_dict())
-
-    if isinstance(ekf, bool):
-        ekf_cfg = EKFConfig(enabled=ekf, wave_filtering=ekf)
-    else:
-        ekf_cfg = EKFConfig.from_dict(ekf.to_dict())
-
-    return EnvConfig(
-        vessel=vessel.config,
-        thrusters=mss_osv_thruster_config(),
-        disturbance=dist_cfg,
-        ekf=ekf_cfg,
-    )

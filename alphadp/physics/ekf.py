@@ -6,7 +6,7 @@ import numpy as np
 
 from alphadp.config import EKFConfig
 from alphadp.physics.math_utils import ssa
-from alphadp.physics.vessel import BaseVessel
+from alphadp.physics.mss_vessels import MSSOSVVessel
 
 
 class MarineDPEKF:
@@ -25,11 +25,13 @@ class MarineDPEKF:
 
     def __init__(
         self,
-        vessel: BaseVessel,
+        vessel: MSSOSVVessel,
         config: EKFConfig | None = None,
         wave_tp_default: float = 7.5,
         num_envs: int = 1,
     ):
+        if not isinstance(vessel, MSSOSVVessel):
+            raise TypeError(f"Expected MSSOSVVessel, got {type(vessel).__name__}.")
         self.vessel = vessel
         self.config = config if config is not None else EKFConfig()
         self.num_envs = int(num_envs)

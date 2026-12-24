@@ -16,7 +16,6 @@ from alphadp.config import (
     DisturbanceConfig,
     EKFConfig,
     EnvConfig,
-    VesselConfig,
 )
 from alphadp.controllers.base import BaseDPController
 from alphadp.envs.observation import build_observation
@@ -25,7 +24,6 @@ from alphadp.evaluation.plotting import animate_trajectory, plot_eval_report
 from alphadp.physics.math_utils import ssa
 from alphadp.physics.reference_model import DPReferenceModel
 from alphadp.physics.simulator import DPSimulator
-from alphadp.physics.vessel import BaseVessel
 
 
 @dataclass
@@ -72,7 +70,6 @@ def evaluate(
     disturbance: DisturbanceConfig | str | None = None,
     ekf_config: EKFConfig | None = None,
     reward_fn: Callable[[RewardContext], Any] | RewardBuilder | None = None,
-    vessel: BaseVessel | None = None,
     save_dir: str | Path | None = None,
     seed: int = 42,
     save_plots: bool = True,
@@ -107,9 +104,6 @@ def evaluate(
     else:
         agent = wrap_policy(model, device=device)
         cfg = EnvConfig.from_dict(env_config.to_dict()) if env_config is not None else EnvConfig()
-
-    if vessel is not None and isinstance(getattr(vessel, "config", None), VesselConfig):
-        cfg.vessel = VesselConfig.from_dict(vessel.config.to_dict())
 
     # Override disturbance / EKF settings for flexible stress-testing
     if isinstance(disturbance, str):
@@ -160,7 +154,7 @@ def evaluate(
     segment_steps = int(round(seg_time_s / dt))
     total_steps = segment_steps * len(targets)
 
-    sim = DPSimulator(cfg, num_envs=1, seed=seed, vessel=vessel)
+    sim = DPSimulator(cfg, num_envs=1, seed=seed)
     sim.reset(eta_init=init_eta[None, :], add_noise=True)
     ref_model = DPReferenceModel(sim.vessel, sim.thrusters, config=cfg.reference_model, num_envs=1)
     ref_model.reset(eta_init=init_eta[None, :])

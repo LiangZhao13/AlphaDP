@@ -7,12 +7,12 @@ import math
 from typing import Any, Tuple
 
 
-@dataclass
-class VesselConfig:
-    """3-DOF nonlinear Fossen MSS Toolbox OSV physical parameters (Lpp = 82.8 m).
+@dataclass(frozen=True)
+class _VesselSpec:
+    """Immutable 3-DOF nonlinear Fossen MSS Toolbox OSV parameters (Lpp = 82.8 m).
 
-    Defaults match the 82.8 m Offshore Supply Vessel (`osv.m` / `supply.mat`)
-    from Thor I. Fossen's MSS Toolbox with Capytaine zero-frequency added mass,
+    Matches the 82.8 m Offshore Supply Vessel (`osv.m` / `supply.mat`) from
+    Thor I. Fossen's MSS Toolbox with Capytaine zero-frequency added mass,
     ITTC-1957 quadratic surge drag, and 20-strip Hoerner cross-flow drag.
     """
 
@@ -38,18 +38,10 @@ class VesselConfig:
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "VesselConfig":
-        valid_names = {f.name for f in fields(cls)}
-        d = {k: v for k, v in data.items() if k in valid_names}
-        if "t_126" in d:
-            d["t_126"] = tuple(float(v) for v in d["t_126"])
-        return cls(**d)
 
-
-@dataclass
-class ThrusterConfig:
-    """4-thruster MSS OSV configuration (2 bow tunnel + 2 stern azimuth at ±60°)."""
+@dataclass(frozen=True)
+class _ThrusterSpec:
+    """Immutable 4-thruster MSS OSV layout (2 bow tunnel + 2 stern azimuth at ±60°)."""
 
     types: Tuple[str | float, ...] = ("T", "T", -math.pi / 3.0, math.pi / 3.0)
     l_x: Tuple[float, ...] = (37.0, 35.0, -41.4, -41.4)
@@ -70,26 +62,9 @@ class ThrusterConfig:
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ThrusterConfig":
-        d = dict(data)
-        if "types" in d:
-            parsed: list[str | float] = []
-            for v in d["types"]:
-                if isinstance(v, (int, float)):
-                    parsed.append(float(v))
-                elif isinstance(v, str) and v.strip().upper() in ("T", "M"):
-                    parsed.append(v.strip().upper())
-                else:
-                    try:
-                        parsed.append(float(v))
-                    except (TypeError, ValueError):
-                        parsed.append(str(v))
-            d["types"] = tuple(parsed)
-        for key in ("l_x", "l_y", "k_thr", "n_max"):
-            if key in d:
-                d[key] = tuple(float(v) for v in d[key])
-        return cls(**d)
+
+MSS_OSV_VESSEL_SPEC = _VesselSpec()
+MSS_OSV_THRUSTER_SPEC = _ThrusterSpec()
 
 
 @dataclass
@@ -297,10 +272,8 @@ class ReferenceModelConfig:
 
 @dataclass
 class EnvConfig:
-    """Full AlphaDP environment configuration."""
+    """Full AlphaDP environment configuration for the fixed 82.8 m nonlinear MSS OSV."""
 
-    vessel: VesselConfig = field(default_factory=VesselConfig)
-    thrusters: ThrusterConfig = field(default_factory=ThrusterConfig)
     disturbance: DisturbanceConfig = field(default_factory=DisturbanceConfig.training_random)
     ekf: EKFConfig = field(default_factory=EKFConfig)
     reference_model: ReferenceModelConfig = field(default_factory=ReferenceModelConfig)
@@ -316,6 +289,14 @@ class EnvConfig:
     max_dist_m: float = 25.0
     max_lin_vel_mps: float = 4.0
     max_yaw_vel_radps: float = 0.4
+
+    @property
+    def vessel(self) -> _VesselSpec:
+        return MSS_OSV_VESSEL_SPEC
+
+    @property
+    def thrusters(self) -> _ThrusterSpec:
+        return MSS_OSV_THRUSTER_SPEC
 
     @property
     def control_dt(self) -> float:
@@ -352,8 +333,6 @@ class EnvConfig:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "EnvConfig":
         return cls(
-            vessel=VesselConfig.from_dict(data.get("vessel", {})),
-            thrusters=ThrusterConfig.from_dict(data.get("thrusters", {})),
             disturbance=DisturbanceConfig.from_dict(data.get("disturbance", {})),
             ekf=EKFConfig.from_dict(data.get("ekf", {})),
             reference_model=ReferenceModelConfig.from_dict(data.get("reference_model", {})),
