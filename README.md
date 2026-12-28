@@ -1,30 +1,73 @@
 # AlphaDP
 
-AlphaDP is the open-source Python testbed accompanying the manuscript:
+**A Python Testbed for Deep Reinforcement Learning in Marine Dynamic Positioning**
 
-> Liang Zhao, Yong Bai, and Xuanlin Chen. **AlphaDP: An Open-Source Testbed for Deep Reinforcement Learning in Marine Dynamic Positioning.**
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Gymnasium](https://img.shields.io/badge/Gymnasium-0.29%2B-0081A5)](https://gymnasium.farama.org/)
+[![Jupyter](https://img.shields.io/badge/Jupyter-Notebook-F37626?logo=jupyter&logoColor=white)](examples/)
+[![License](https://img.shields.io/badge/License-Academic%20%2F%20Non--Commercial-blue)](LICENSE)
 
-AlphaDP helps students, researchers, and engineers develop, train, and evaluate deep reinforcement learning (DRL) controllers for marine dynamic positioning (DP) through a unified simulation and benchmarking environment.
+## Overview
+
+AlphaDP is a source-available Python research and educational testbed for deep reinforcement learning (DRL) in marine dynamic positioning (DP). It provides a unified simulation, training, and evaluation framework for investigating learning-based DP control and comparing it with established conventional control methods.
+
+The project is designed for students, researchers, and engineers conducting non-commercial academic research and education. Its modular architecture supports both immediate experimentation with pretrained controllers and the development of new reward functions, learning algorithms, and neural network architectures.
 
 ## Key Features
 
-- Nonlinear 82.8 m offshore supply vessel with four thrusters, wind, wave and current disturbances, reference guidance, and EKF wave filtering.
-- Five built-in DRL algorithms (PPO, DDPG, TD3, SAC, TQC) with bundled pretrained policies, plus classical PID and MPC baselines.
-- Gymnasium-compatible environment with customizable rewards, DRL algorithms, and PyTorch neural network backbones.
-- Standardized evaluation, signal logging, trajectory visualization, and animation.
+- **Marine simulation:** Nonlinear three-degree-of-freedom (3-DOF) dynamics of an 82.8 m offshore supply vessel (OSV), based on the Marine Systems Simulator (MSS), with four thrusters and wind, wave, and current disturbances.
+- **Reference generation and state estimation:** A third-order reference model and an extended Kalman filter (EKF) for wave filtering.
+- **Learning-based control:** Five built-in DRL algorithms (PPO, DDPG, TD3, SAC, and TQC), including pretrained policies for immediate evaluation.
+- **Classical benchmarks:** Multivariable PID and model predictive control (MPC) for comparative studies.
+- **Extensibility:** A Gymnasium-compatible environment with configurable rewards, custom DRL algorithms, and PyTorch neural network backbones.
+- **Evaluation and visualization:** Standardized maneuvering scenarios, signal logging, trajectory visualization, animations, and performance diagnostics.
 
-## Quick Start
+## Software Requirements
 
-**1. Install** (Python 3.10 or later)
+The following minimum versions are specified in [`pyproject.toml`](pyproject.toml).
+
+| Component | Minimum version | Purpose |
+| --- | --- | --- |
+| Python | 3.10 | Runtime |
+| PyTorch | 2.0 | Neural networks and DRL |
+| Gymnasium | 0.29 | Reinforcement learning interface |
+| NumPy | 1.24 | Numerical computation |
+| SciPy | 1.10 | Scientific computation |
+| pandas | 2.0 | Data processing |
+| Matplotlib | 3.7 | Visualization |
+| Jupyter | 1.0 (dev extra) | Interactive example notebooks |
+
+## Installation
+
+Clone the repository and install AlphaDP in an isolated Python environment:
 
 ```bash
 git clone https://github.com/LiangZhao13/AlphaDP.git
 cd AlphaDP
-pip install -e ".[dev]"
+python -m venv .venv
+```
+
+Activate the environment:
+
+- Linux / macOS: `source .venv/bin/activate`
+- Windows PowerShell: `.\.venv\Scripts\Activate.ps1`
+
+Install AlphaDP and the notebook/testing dependencies:
+
+```bash
+python -m pip install -e ".[dev]"
+```
+
+Launch the interactive notebooks:
+
+```bash
 jupyter notebook examples
 ```
 
-**2. Evaluate a pretrained controller** — run in a Python or Jupyter Notebook cell.
+## Quick Start
+
+**1. Evaluate a pretrained controller.** Run the following in Python or a Jupyter Notebook cell.
 
 ```python
 import alphadp
@@ -36,7 +79,7 @@ result = alphadp.evaluate(
 )
 ```
 
-**3. Train a new controller from scratch** (optional).
+**2. Train a new controller from scratch** (optional).
 
 ```python
 result = alphadp.train(algo="PPO", total_steps=368_640, save_dir="runs/ppo_scratch")
@@ -50,7 +93,7 @@ Switch `algo` to `"DDPG"`, `"TD3"`, `"SAC"`, or `"TQC"` to try a different algor
 
 ## Example Notebooks
 
-All four notebooks use the same nonlinear 3-DOF, 82.8 m MSS offshore supply vessel, with four independently commanded thrusters, a third-order reference model, and a 15-state wave-filtering EKF. DRL agents receive a 23-dimensional observation and output four normalized thruster-speed commands. The figures below are saved outputs from these demonstration notebooks.
+All four example notebooks use a common nonlinear 3-DOF, 82.8 m MSS offshore supply vessel, with four independently commanded thrusters, a third-order reference model, and a 15-state wave-filtering EKF. DRL agents receive a 23-dimensional observation and output four normalized thruster-speed commands. The figures below are saved outputs from these demonstration notebooks.
 
 ### 0. AlphaDP Demo
 
@@ -94,6 +137,64 @@ All four notebooks use the same nonlinear 3-DOF, 82.8 m MSS offshore supply vess
 
 <img src="docs/figures/custom_backbone_point_to_point.png" alt="Point-to-point trajectory of PPO with a custom attention backbone" width="650">
 
+## Repository Structure
+
+```text
+AlphaDP/
+├── alphadp/
+│   ├── algorithms/      # DRL agents and neural network backbones
+│   ├── controllers/     # Classical DP controllers and thrust allocation
+│   ├── envs/            # DP environments, observations, and rewards
+│   ├── evaluation/      # Evaluation, plotting, and animation
+│   ├── physics/         # Vessel dynamics, disturbances, reference model, and EKF
+│   ├── pretrained/      # Pretrained policies and their metadata
+│   └── training/        # Training workflow
+├── examples/            # Interactive Jupyter notebooks
+├── docs/figures/         # Example results and figures
+├── tests/               # Automated tests
+├── pyproject.toml       # Package metadata and dependencies
+└── LICENSE              # Academic-use license and third-party notice
+```
+
+To run the tests after installation:
+
+```bash
+python -m pytest tests
+```
+
+## Citation
+
+If you use AlphaDP in academic work, please cite the accompanying manuscript and acknowledge the repository:
+
+> Liang Zhao, Yong Bai, and Xuanlin Chen. **AlphaDP: An Open-Source Testbed for Deep Reinforcement Learning in Marine Dynamic Positioning.** Manuscript.
+
+Repository: [github.com/LiangZhao13/AlphaDP](https://github.com/LiangZhao13/AlphaDP)
+
+## Acknowledgments
+
+AlphaDP gratefully acknowledges the developers and contributors of the following open-source projects, whose work provides the foundations for marine simulation, scientific computing, and reinforcement learning:
+
+| Project | Contribution to AlphaDP |
+| --- | --- |
+| [Marine Systems Simulator (MSS)](https://github.com/cybergalactic/MSS) | Hydrodynamic modeling and the nonlinear offshore supply vessel model; special thanks to Thor I. Fossen and the MSS contributors. |
+| [PyTorch](https://github.com/pytorch/pytorch) | Neural network implementation and optimization. |
+| [Gymnasium](https://github.com/Farama-Foundation/Gymnasium) | Standardized reinforcement learning environment interface. |
+| [NumPy](https://github.com/numpy/numpy) and [SciPy](https://github.com/scipy/scipy) | Numerical methods and scientific computing. |
+| [pandas](https://github.com/pandas-dev/pandas) and [Matplotlib](https://github.com/matplotlib/matplotlib) | Data processing, performance analysis, and visualization. |
+| [Jupyter Notebook](https://github.com/jupyter/notebook) | Interactive tutorials and reproducible experimentation. |
+
+We thank the maintainers and broader open-source scientific software community for their continued contributions. Third-party components remain under their respective licenses; the applicable MSS MIT notice is included in the [LICENSE](LICENSE) file.
+
 ## Contact
 
-[l.zhao@zju.edu.cn](mailto:l.zhao@zju.edu.cn)
+For academic collaboration, technical inquiries, or separate licensing arrangements, contact [l.zhao@zju.edu.cn](mailto:l.zhao@zju.edu.cn).
+
+## License
+
+AlphaDP's original software, documentation, examples, and pretrained models are made available under the **AlphaDP Academic Non-Commercial License**.
+
+Use, reproduction, modification, and redistribution of AlphaDP's original materials are permitted for non-commercial academic research and education, subject to the conditions in the [LICENSE](LICENSE) file. Commercial use, proprietary product integration, and operational or commercial deployment are not authorized under this license. Such use requires separate prior written permission from the relevant copyright holders.
+
+Third-party materials remain subject to their respective licenses. AlphaDP is source-available, not distributed under an OSI-approved open-source license. The software is intended for research and simulation, and is not certified for real-world vessel control.
+
+Copyright (c) 2026 AlphaDP authors and contributors.

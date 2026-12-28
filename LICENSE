@@ -1,0 +1,100 @@
+AlphaDP Academic Non-Commercial License
+
+Copyright (c) 2026 AlphaDP authors and contributors.
+
+1. Scope
+
+This license applies to the original software, documentation, example notebooks,
+and pretrained model files made available as part of AlphaDP (the "Licensed
+Materials"), to the extent that the AlphaDP copyright holders have the right to
+license them. Third-party materials are not subject to this license where their
+own license applies.
+
+2. License grant
+
+Subject to the terms below, the copyright holders grant any recipient a
+non-exclusive, worldwide, royalty-free license to use, reproduce, study, modify,
+and redistribute the Licensed Materials and modifications solely for
+non-commercial academic research and educational purposes.
+
+3. Conditions
+
+(a) All copies and redistributions of the Licensed Materials or substantial
+portions thereof, including modified versions, must retain this copyright
+notice, license text, and applicable third-party notices.
+
+(b) Modified versions must clearly identify material changes and must not imply
+that the original authors endorse the modifications.
+
+(c) Redistribution of original or modified Licensed Materials under this grant
+must preserve the terms and restrictions of this license. Academic publications
+using AlphaDP should appropriately acknowledge the project and cite its
+accompanying manuscript.
+
+4. Restrictions
+
+This license does not authorize commercial or other non-academic use, including
+incorporation into commercial products or services, fee-based consulting or
+development, use primarily directed toward commercial advantage, or operational
+deployment on real vessels. Such use requires separate prior written permission
+from the relevant copyright holders. Non-commercial academic research and
+education may include publication of scholarly research results.
+
+No trademark rights or right to imply endorsement are granted.
+
+5. Third-party materials
+
+Third-party software, data, and other materials retain their original licenses.
+Nothing in this license restricts any rights independently granted by an
+applicable third-party license or any prior valid license grant.
+
+6. Termination
+
+The rights granted under this license terminate automatically upon a material
+breach of its terms. Termination does not affect independently granted rights
+under third-party licenses or the rights of compliant downstream recipients.
+
+7. Disclaimer
+
+THE LICENSED MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, ACCURACY, SAFETY, AND NON-INFRINGEMENT.
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE COPYRIGHT HOLDERS
+AND CONTRIBUTORS SHALL NOT BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY
+ARISING FROM THE USE OF OR INABILITY TO USE THE LICENSED MATERIALS.
+
+AlphaDP is a research and simulation testbed, not a certified operational
+marine control system.
+
+For licensing inquiries: l.zhao@zju.edu.cn
+
+-------------------------------------------------------------------------------
+
+Third-party notice: Marine Systems Simulator (MSS)
+
+Source: https://github.com/cybergalactic/MSS
+The applicable MSS materials and portions derived from MSS retain the following
+MIT license notice. This notice does not grant an MIT license for AlphaDP's
+original contributions.
+
+MIT License
+
+Copyright (c) 2004 Thor I. Fossen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
