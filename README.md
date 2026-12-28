@@ -14,6 +14,14 @@ AlphaDP is a source-available Python research and educational testbed for deep r
 
 The project is designed for students, researchers, and engineers conducting non-commercial academic research and education. Its modular architecture supports both immediate experimentation with pretrained controllers and the development of new reward functions, learning algorithms, and neural network architectures.
 
+## Citation
+
+If you use AlphaDP in academic work, please cite the accompanying manuscript and acknowledge the repository:
+
+> Liang Zhao, Yong Bai, Xuanlin Chen, and Jeom Kee Paik. **AlphaDP: An Open-Source Testbed for Deep Reinforcement Learning in Marine Dynamic Positioning.** Manuscript.
+
+Repository: [github.com/LiangZhao13/AlphaDP](https://github.com/LiangZhao13/AlphaDP)
+
 ## Key Features
 
 - **Marine simulation:** Nonlinear three-degree-of-freedom (3-DOF) dynamics of an 82.8 m offshore supply vessel (OSV), based on the Marine Systems Simulator (MSS), with four thrusters and wind, wave, and current disturbances.
@@ -161,14 +169,6 @@ To run the tests after installation:
 ```bash
 python -m pytest tests
 ```
-
-## Citation
-
-If you use AlphaDP in academic work, please cite the accompanying manuscript and acknowledge the repository:
-
-> Liang Zhao, Yong Bai, and Xuanlin Chen. **AlphaDP: An Open-Source Testbed for Deep Reinforcement Learning in Marine Dynamic Positioning.** Manuscript.
-
-Repository: [github.com/LiangZhao13/AlphaDP](https://github.com/LiangZhao13/AlphaDP)
 
 ## Acknowledgments
 
