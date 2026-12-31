@@ -1,0 +1,81 @@
+site_name: AlphaDP
+site_description: End-to-End Deep Reinforcement Learning for Marine Dynamic Positioning
+site_url: https://liangzhao13.github.io/AlphaDP/
+repo_url: https://github.com/LiangZhao13/AlphaDP
+repo_name: LiangZhao13/AlphaDP
+edit_uri: edit/feat/mss-osv-decoupled-retrained/docs/
+
+theme:
+  name: material
+  language: en
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.betterem
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+
+nav:
+  - Home: index.md
+  - Getting Started:
+      - Installation: getting-started/installation.md
+      - Quick Start: getting-started/quickstart.md
+  - Physics & Observer:
+      - Vessel & Disturbances: physics/vessel-and-environment.md
+      - Reference Model & Kinematic EKF: physics/reference-model-and-ekf.md
+  - User Guides:
+      - DRL Algorithms & Pretrained Zoo: guides/algorithms-and-training.md
+      - Classical Controllers (PID & MPC): guides/classical-controllers.md
+      - Customization (Rewards, Algos, Backbones): guides/customization.md
+      - Evaluation & Benchmarks: guides/evaluation-and-benchmarks.md
+  - API Reference: api/reference.md

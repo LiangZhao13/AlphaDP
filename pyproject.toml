@@ -25,6 +25,11 @@ dev = [
     "nbconvert>=7.0",
     "ipykernel>=6.0",
 ]
+docs = [
+    "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
+    "pymdown-extensions>=10.7",
+]
 
 [tool.setuptools.packages.find]
 where = ["."]

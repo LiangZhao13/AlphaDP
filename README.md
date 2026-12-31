@@ -6,6 +6,7 @@
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Gymnasium](https://img.shields.io/badge/Gymnasium-0.29%2B-0081A5)](https://gymnasium.farama.org/)
 [![Jupyter](https://img.shields.io/badge/Jupyter-Notebook-F37626?logo=jupyter&logoColor=white)](examples/)
+[![Docs](https://img.shields.io/badge/Docs-MkDocs%20Material-526CFE?logo=materialformkdocs&logoColor=white)](https://liangzhao13.github.io/AlphaDP/)
 [![License](https://img.shields.io/badge/License-Academic%20%2F%20Non--Commercial-blue)](LICENSE)
 
 ## Overview
@@ -71,6 +72,19 @@ Launch the interactive notebooks:
 
 ```bash
 jupyter notebook examples
+```
+
+## Documentation
+
+Full documentation (built with **MkDocs Material**, featuring sidebar navigation, full-text search, MathJax LaTeX equations, and syntax highlighting) lives in [`docs/`](docs/) and is auto-deployed via GitHub Actions:
+
+- **Online Docs**: <https://liangzhao13.github.io/AlphaDP/>
+- **Source Markdown**: [`docs/`](docs/) and [`mkdocs.yml`](mkdocs.yml)
+- **Local Preview**:
+
+```bash
+python -m pip install -e ".[docs]"
+mkdocs serve
 ```
 
 ## Quick Start
@@ -158,8 +172,10 @@ AlphaDP/
 │   ├── pretrained/      # Pretrained policies and their metadata
 │   └── training/        # Training workflow
 ├── examples/            # Interactive Jupyter notebooks
-├── docs/figures/         # Example results and figures
+├── docs/                # MkDocs Material documentation site and figures
 ├── tests/               # Automated tests
+├── .github/workflows/   # GitHub Actions auto-deployment for docs
+├── mkdocs.yml           # MkDocs Material configuration
 ├── pyproject.toml       # Package metadata and dependencies
 └── LICENSE              # Academic-use license and third-party notice
 ```
